@@ -24,7 +24,7 @@ public static partial class ErrorDetails
     {
         string directory = SettingsStore.LogDirectory;
         Directory.CreateDirectory(directory);
-        string log = Path.Combine(directory, "error-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".txt");
+        string log = Path.Combine(directory, $"error-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid():N}.txt");
         // Exception reporting must not synchronously wait on an async UI-context continuation.
         File.WriteAllText(log, Format(ex, operation, path, log));
         return log;

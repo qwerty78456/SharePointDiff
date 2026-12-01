@@ -71,7 +71,7 @@ public sealed class MainViewModel : Observable, IDisposable
     private string error = "";
     private Func<string>? errorFormatter;
     private string errorDetail = "";
-    private bool rehashAllLocal, readAllRemote;
+    private bool rehashAllLocal, readAllRemote, profileSelectionEdited;
     private IoStatistics? statistics;
     private readonly IdleVerifier? idle;
     public MainViewModel(bool demo = false)
@@ -108,7 +108,7 @@ public sealed class MainViewModel : Observable, IDisposable
     public bool NotBusy => !Busy;
     public bool RehashAllLocal { get => rehashAllLocal; set => Set(ref rehashAllLocal, value); }
     public bool ReadAllRemote { get => readAllRemote; set => Set(ref readAllRemote, value); }
-    public bool IdleVerification { get => settings.IdleVerification; set { settings.IdleVerification = value; if (value) idle?.Resume(); else if (idle != null) _ = idle.PauseAsync(user: true); Persist(); Raise(); } }
+    public bool IdleVerification { get => settings.IdleVerification; set { settings.IdleVerification = value; if (value) idle?.Resume(); else if (idle != null) _ = idle.PauseAsync(user: true); Persist(s => s.IdleVerification = value); Raise(); } }
     public string HashSummary => L.Format("HashSummary", Rows.Count(r => r.Entry.Local?.HashBasis == HashBasis.Saved), Rows.Count(r => r.Entry.Local?.HashBasis == HashBasis.Fresh));
     public string RemoteReadSummary => scan?.RemoteReads is { Count: > 0 } reads ? L.Format("RemoteReadSummary", reads.Min(r => r.FullReadAt).ToLocalTime().ToString("g", L.Culture)) : "";
     public string IoSummary => statistics == null ? "" : L.Format("IoSummary", FileRow.FormatBytes(statistics.Counters.GetValueOrDefault("Content.ReadBytes")),
@@ -122,8 +122,8 @@ public sealed class MainViewModel : Observable, IDisposable
         ApplyCommand.Update();
     }
     public bool ConnectionExpanded { get => connectionExpanded; set => Set(ref connectionExpanded, value); }
-    public int LanguageIndex { get => languageIndex; set { if (Set(ref languageIndex, value)) { L.Switch(value == 1 ? "en-US" : "vi-VN"); Persist(); } } }
-    public int ProfileIndex { get => profileIndex; set { if (Set(ref profileIndex, value)) { LoadProfileFields(); InvalidateConnection(); } } }
+    public int LanguageIndex { get => languageIndex; set { if (Set(ref languageIndex, value)) { string language = value == 1 ? "en-US" : "vi-VN"; L.Switch(language); Persist(s => s.Language = language); } } }
+    public int ProfileIndex { get => profileIndex; set { if (Set(ref profileIndex, value)) { profileSelectionEdited = true; LoadProfileFields(); InvalidateConnection(); } } }
     public string ProfileName { get => profileName; set => Set(ref profileName, value); }
     public string Tenant { get => tenant; set => Set(ref tenant, value); }
     public string Client { get => client; set => Set(ref client, value); }
@@ -194,17 +194,32 @@ public sealed class MainViewModel : Observable, IDisposable
     private void InvalidateConnection() { connected = false; scan = null; Libraries.Clear(); Rows.Clear(); RefreshPlan(); RefreshStartup(); }
     private void LoadProfileFields() { if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) return; var p = Profiles[ProfileIndex]; ProfileName = p.Name; Tenant = p.TenantId; Client = p.ClientId; }
     private void AddProfile() { ProfileIndex = -1; ProfileName = ""; Tenant = ""; Client = ""; InvalidateConnection(); }
-    private void SaveProfile()
+    private async void SaveProfile()
     {
+        Busy = true;
         try
         {
             var p = new ConnectionProfile(ProfileName.Trim(), Tenant.Trim(), Client.Trim());
             if (string.IsNullOrEmpty(p.Name) || !Guid.TryParse(p.ClientId, out _) || string.IsNullOrWhiteSpace(p.TenantId)) throw new OperationException("InvalidProfile");
             int i = ProfileIndex;
-            if (i >= 0 && i < Profiles.Count) Profiles[i] = p; else { Profiles.Add(p); i = Profiles.Count - 1; }
-            profileIndex = i; Raise(nameof(ProfileIndex)); InvalidateConnection(); Persist(); Error = "";
+            var previous = i >= 0 && i < Profiles.Count ? Profiles[i] : null;
+            if (!Demo)
+                await SettingsStore.UpdateAsync(current =>
+                {
+                    int index = previous == null ? -1 : current.Profiles.IndexOf(previous);
+                    if (previous != null && index < 0) throw new OperationException("SettingsWrite", SettingsStore.PathName);
+                    if (current.Profiles.Where((_, j) => j != index).Any(x => string.Equals(x.Name, p.Name, StringComparison.OrdinalIgnoreCase)))
+                        throw new OperationException("InvalidProfile", p.Name);
+                    if (index < 0) { index = current.Profiles.Count; current.Profiles.Add(p); }
+                    else current.Profiles[index] = p;
+                    current.SelectedProfile = index;
+                }, importOnFirstUse: true);
+            if (previous != null) Profiles[i] = p; else { Profiles.Add(p); i = Profiles.Count - 1; }
+            profileIndex = i; profileSelectionEdited = false; Raise(nameof(ProfileIndex)); InvalidateConnection(); Error = "";
         }
         catch (OperationException ex) { SetError(ex); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetError(new OperationException("SettingsWrite", SettingsStore.PathName, ex)); }
+        finally { Busy = false; }
     }
     private void Browse()
     {
@@ -217,7 +232,8 @@ public sealed class MainViewModel : Observable, IDisposable
         if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) throw new OperationException("InvalidProfile");
         string site = SafePaths.SiteUri(SiteUrl).ToString().TrimEnd('/');
         if (!Directory.Exists(LocalRoot)) throw new OperationException("InvalidRoot");
-        session = BrowserAuthentication.Shared(Profiles[ProfileIndex], SettingsStore.TokenCacheDirectory);
+        var profile = Profiles[ProfileIndex];
+        session = BrowserAuthentication.Shared(profile, SettingsStore.TokenCacheDirectory);
         reader?.Dispose(); reader = new(session.Interactive);
         SetStatus("Connecting");
         // Sign in for both resources first, so the saved sign-in is checked read-only for Graph and SharePoint before anything else.
@@ -236,7 +252,17 @@ public sealed class MainViewModel : Observable, IDisposable
             var row = new LibraryRow(library) { Selected = !known.Contains(id) || included.Contains(id) };
             row.PropertyChanged += (_, _) => { scan = null; Rows.Clear(); RefreshPlan(); }; Libraries.Add(row);
         }
-        connected = true; ConnectionExpanded = false; SetStatus("Connected", list.Count, list.Count); Persist(); UpdateCommands();
+        bool saveProfileSelection = profileSelectionEdited;
+        string root = LocalRoot;
+        await SettingsStore.UpdateAsync(current =>
+        {
+            current.SiteUrl = site;
+            current.LocalRoot = root;
+            int index = current.Profiles.IndexOf(profile);
+            if (saveProfileSelection && index >= 0) current.SelectedProfile = index;
+        }, ct, importOnFirstUse: true);
+        profileSelectionEdited = false;
+        connected = true; ConnectionExpanded = false; SetStatus("Connected", list.Count, list.Count); UpdateCommands();
         // A write-capable app registration still works here, but its sign-in is never kept on disk.
         if (session.PersistenceBlocked)
         {
@@ -387,7 +413,7 @@ public sealed class MainViewModel : Observable, IDisposable
         set
         {
             if (value == settings.StartWithWindows || (value && !CanStartWithWindows)) { RefreshStartup(); return; }
-            try { StartupRegistration.Apply(value); settings.StartWithWindows = value; Persist(); }
+            try { StartupRegistration.Apply(value); settings.StartWithWindows = value; Persist(s => s.StartWithWindows = value); }
             catch (OperationException ex) { SetError(ex); }
             RefreshStartup();
         }
@@ -425,10 +451,11 @@ public sealed class MainViewModel : Observable, IDisposable
     }
     private void SelectVisible(bool selected) { bulkSelecting = true; try { foreach (FileRow row in FilesView.Cast<FileRow>().Where(x => x.CanSelect)) row.Selected = selected; } finally { bulkSelecting = false; RefreshPlan(); } }
     private void UpdateCommands() { UseThisCopyCommand?.Update(); ConnectCommand?.Update(); ForgetSignInCommand?.Update(); ScanCommand?.Update(); ApplyCommand?.Update(); CancelCommand?.Update(); BrowseCommand?.Update(); AddProfileCommand?.Update(); SaveProfileCommand?.Update(); SelectVisibleCommand?.Update(); ClearVisibleCommand?.Update(); OpenReportsCommand?.Update(); }
-    private async void Persist()
+    private async void Persist(Action<UserSettings> edit)
     {
         if (Demo) return;
-        try { settings.Language = LanguageIndex == 1 ? "en-US" : "vi-VN"; settings.SiteUrl = SiteUrl; settings.LocalRoot = LocalRoot; settings.SelectedProfile = ProfileIndex; settings.Profiles = Profiles.ToList(); await SettingsStore.SaveAsync(settings); }
+        try { await SettingsStore.UpdateAsync(edit, importOnFirstUse: true); }
+        catch (OperationException ex) { SetError(ex); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetError(new OperationException("SettingsWrite", SettingsStore.PathName, ex)); }
     }
     private void OpenReports() { if (Directory.Exists(reportDirectory)) Process.Start(new ProcessStartInfo(reportDirectory) { UseShellExecute = true }); }

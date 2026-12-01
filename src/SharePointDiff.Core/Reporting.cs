@@ -38,7 +38,7 @@ public static class ManifestStore
 }
 public static class ReportWriter
 {
-    public static async Task WriteScanAsync(Workspace workspace, ScanResult scan, CancellationToken ct)
+    public static async Task<string> WriteScanAsync(Workspace workspace, ScanResult scan, CancellationToken ct)
     {
         string run = workspace.CreateRun();
         await JsonFiles.WriteAsync(Path.Combine(run, "scan.json"), scan, ct);
@@ -46,6 +46,7 @@ public static class ReportWriter
         rows.AddRange(scan.Entries.Select(e => new object?[] { e.Status, e.RelativePath, e.Local?.Hashes.Size, e.Remote?.Size, e.Local?.Hashes.QuickXorHash, e.Remote?.QuickXorHash, e.ReusePath, e.Issue?.Code }));
         await JsonFiles.CsvAsync(Path.Combine(run, "diff.csv"), rows, ct);
         await WriteMetadataCsvAsync(Path.Combine(run, "metadata.csv"), scan.Entries.Where(e => e.Remote != null).Select(e => e.Remote!), ct);
+        return run;
     }
     public static Task WriteMetadataCsvAsync(string path, IEnumerable<RemoteFile> files, CancellationToken ct)
     {

@@ -68,5 +68,28 @@ public static class SettingsStore
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         { throw new OperationException("SettingsRead", PathName, ex); }
     }
-    public static Task SaveAsync(UserSettings settings) => JsonFiles.WriteAsync(PathName, settings);
+    /// <summary>Read, edit, and replace under one interprocess lease. A window's previous settings snapshot is not a write base.</summary>
+    public static async Task UpdateAsync(Action<UserSettings> edit, CancellationToken ct = default, bool importOnFirstUse = false)
+    {
+        string path = PathName;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var lease = await AcquireWriteLeaseAsync(path + ".lock", ct);
+        var current = (importOnFirstUse ? Load() : LoadExisting()) ?? new();
+        edit(current);
+        await JsonFiles.WriteAsync(path, current.Normalize(), ct);
+    }
+
+    private static async Task<FileStream> AcquireWriteLeaseAsync(string path, CancellationToken ct)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
+            {
+                if (attempt == 39) throw new OperationException("SettingsBusy", path, ex);
+                await Task.Delay(50, ct);
+            }
+        }
+    }
 }

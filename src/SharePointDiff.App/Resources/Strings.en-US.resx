@@ -440,4 +440,8 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="ErrorInvalidDeltaLink" xml:space="preserve"><value>SharePoint returned an invalid paging or delta URL. The request stopped before credentials could be sent to an unexpected endpoint.</value></data>
   <data name="RemoteReadSummary" xml:space="preserve"><value>Last full inventory read: {0} · No scheduled full reads.</value></data>
   <data name="ErrorInvalidResponse" xml:space="preserve"><value>SharePoint returned unreadable or invalid data. The request stopped; see the endpoint and parsing error in the details.</value></data>
+  <data name="ErrorPlanWorkspaceChanged" xml:space="preserve"><value>The local folder no longer matches the approved plan.</value></data>
+  <data name="ErrorPlanWorkspaceIdentityUnavailable" xml:space="preserve"><value>Windows could not verify the mirror folder identity.</value></data>
+  <data name="ErrorSettingsBusy" xml:space="preserve"><value>Another process is saving settings. Try again in a moment.</value></data>
+  <data name="ErrorSignInAccountChanged" xml:space="preserve"><value>Microsoft Graph and SharePoint were signed in with different accounts. Sign in to both with the same account.</value></data>
 </root>

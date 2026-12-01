@@ -29,6 +29,12 @@
         "resolved": "8.14.0",
         "contentHash": "iwbCpSjD3ehfTwBhtSNEtKPK0ICun6ov7Ibx6ISNA9bfwIyzI2Siwyi9eJFCJBwxowK9xcA1mj+jBWiigeqgcQ=="
       },
+      "sharepointdiff.cli": {
+        "type": "Project",
+        "dependencies": {
+          "SharePointDiff.Core": "[1.0.0, )"
+        }
+      },
       "sharepointdiff.core": {
         "type": "Project",
         "dependencies": {

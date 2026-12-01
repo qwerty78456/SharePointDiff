@@ -119,7 +119,7 @@ public sealed partial class DiffService(IRemoteReader remote)
         var result = new ScanResult(site, root, entries.OrderBy(e => e.RelativePath, StringComparer.OrdinalIgnoreCase).ToArray(), inventory.Folders, issues, DateTimeOffset.Now, libraries, RemoteReads: inventory.Reads);
         string snapshot = Path.Combine(workspace.DataRoot, "remote-snapshot.json");
         if (inventory.SnapshotChanged || !File.Exists(snapshot)) await JsonFiles.WriteAsync(snapshot, inventory, ct);
-        if (report) await ReportWriter.WriteScanAsync(workspace, result, ct);
+        if (report) result = result with { ReportDirectory = await ReportWriter.WriteScanAsync(workspace, result, ct) };
         await manifest.ObserveMatchesAsync(result.Entries.Where(e => e.Status == DiffStatus.Match), ct);
         await manifest.FlushAsync();
         await hashes.SaveAsync(ct);
@@ -132,6 +132,7 @@ public sealed partial class DiffService(IRemoteReader remote)
         if (string.IsNullOrWhiteSpace(root)) throw new OperationException("InvalidRoot");
         site = NormalizeSite(site);
         var workspace = new Workspace(site, Path.GetFullPath(root));
+        using var gate = WorkspaceLock.Acquire(workspace);
         string mappings = Path.Combine(workspace.DataRoot, "library-mappings.json");
         var list = await remote.GetLibrariesAsync(site, JsonFiles.Read<Dictionary<string, string>>(mappings) ?? [], ct);
         await JsonFiles.WriteAsync(mappings, list.ToDictionary(x => x.Id, x => x.LocalFolder), ct);
@@ -204,6 +205,11 @@ public sealed partial class DiffService(IRemoteReader remote)
             if (e.Status == DiffStatus.MissingLocal && picked) work.Add(new(e, false));
             else if (e.IsDifference && (mode == OverwriteMode.AllDifferences || (mode == OverwriteMode.Selected && picked))) work.Add(new(e, true));
         }
+        return Estimate(work);
+    }
+
+    public static SyncPlan Estimate(IReadOnlyList<WorkItem> work)
+    {
         var groups = work.GroupBy(x => ContentGrouping.Key(x.Entry.Remote!)).ToArray();
         return new(work, groups.Sum(g => g.Any(x => x.Entry.ReusePath != null) ? g.Count() : Math.Max(0, g.Count() - 1)),
             groups.Where(g => !g.Any(x => x.Entry.ReusePath != null)).Sum(g => g.First().Entry.Remote!.Size),

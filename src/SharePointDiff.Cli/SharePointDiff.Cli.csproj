@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\SharePointDiff.Core\SharePointDiff.Core.csproj" />
+    <InternalsVisibleTo Include="SharePointDiff.Tests" />
+  </ItemGroup>
+</Project>

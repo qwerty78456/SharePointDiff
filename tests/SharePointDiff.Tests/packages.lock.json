@@ -120,6 +120,12 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "sharepointdiff.cli": {
+        "type": "Project",
+        "dependencies": {
+          "SharePointDiff.Core": "[1.0.0, )"
+        }
+      },
       "sharepointdiff.core": {
         "type": "Project",
         "dependencies": {

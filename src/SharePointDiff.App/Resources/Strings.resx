@@ -440,4 +440,8 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="ErrorInvalidDeltaLink" xml:space="preserve"><value>SharePoint trả đường dẫn phân trang hoặc kiểm tra thay đổi không hợp lệ. Đã dừng để không gửi thông tin đăng nhập sai nơi.</value></data>
   <data name="RemoteReadSummary" xml:space="preserve"><value>Lần đọc đầy đủ gần nhất: {0} · Không tự đọc lại theo lịch.</value></data>
   <data name="ErrorInvalidResponse" xml:space="preserve"><value>SharePoint trả dữ liệu không đọc được hoặc sai định dạng. Đã dừng yêu cầu; xem đường dẫn API và lỗi cụ thể trong chi tiết.</value></data>
+  <data name="ErrorPlanWorkspaceChanged" xml:space="preserve"><value>Thư mục trên máy không còn khớp với danh sách đã duyệt.</value></data>
+  <data name="ErrorPlanWorkspaceIdentityUnavailable" xml:space="preserve"><value>Windows không xác minh được thư mục đối chiếu.</value></data>
+  <data name="ErrorSettingsBusy" xml:space="preserve"><value>Một chương trình khác đang lưu cấu hình. Hãy thử lại sau ít giây.</value></data>
+  <data name="ErrorSignInAccountChanged" xml:space="preserve"><value>Microsoft Graph và SharePoint đang dùng hai tài khoản khác nhau. Hãy đăng nhập cả hai bằng cùng một tài khoản.</value></data>
 </root>

@@ -1,5 +1,20 @@
 # Verification / Báo cáo kiểm chứng
 
+## 1.3.0 — WPF và dòng lệnh trong cùng một EXE
+
+Trên Windows 11 24H2 (build 26100), EXE đã được thử qua ShellExecute từ một tiến trình không có console. Cửa sổ SharePoint Diff mở và đóng bình thường. AttachConsole xác nhận tiến trình WPF không được cấp console. Gọi không tham số từ console đang mở hiện trợ giúp và trả mã 0. Tín hiệu Ctrl+Break gửi riêng cho tiến trình CLI đang chờ khóa cấu hình trả mã 130 qua cùng bộ xử lý Ctrl+C.
+
+- **190 kiểm thử tự động.** Phần mới kiểm tra ASCII trong JSON, Unicode sau khi giải mã, chọn từng tệp hoặc ghi đè toàn bộ phạm vi, hash bản sao lưu, tệp chỉ có trên máy, danh sách đã duyệt bị đổi, sai tài khoản hoặc thư mục, khóa trùng và dừng khi đang tải.
+- **CMD, PowerShell và WPF.** CliSmoke.ps1 kiểm tra JSON qua pipe và chuyển hướng tệp, ERRORLEVEL, LASTEXITCODE, hồ sơ Unicode, trợ giúp ASCII và báo cần đăng nhập khi chạy tự động. Smoke.ps1 chạy bốn ca WPF/khay hệ thống/lỗi chủ đích với cấu hình riêng.
+- **Data trên dữ liệu giả lập.** Lệnh compare tải 0 byte nội dung. Thực hiện danh sách đã duyệt dùng lại tệp trên máy cũng tải 0 byte và giữ bản nguồn.
+- **Helmet.** Thử bằng chính EXE và thư mục thử riêng. Đăng nhập xong nhưng Microsoft Graph trả HTTP 403 khi đọc site ở bước liệt kê thư viện. Chưa kiểm chứng được lượt quét hoặc thay tệp 40 byte bằng CLI trên site thật. Không tải byte nội dung nào trong lần thử này. Các kết quả Helmet ở mục 1.2.0 bên dưới thuộc bản trước.
+
+### English
+
+On Windows 11 24H2 (build 26100), ShellExecute from a process without a console opened WPF. An AttachConsole probe confirmed that WPF had no console. Launching with no arguments from an existing console printed help and exited 0. A targeted Ctrl+Break, delivered through the CLI's Ctrl+C handler while a settings lock was held, returned 130.
+
+All 190 automated tests passed. The CLI cases cover ASCII JSON, Unicode paths, replacement modes, backup hashes, local-only files, changed plan entries, wrong accounts or mirrors, workspace locks and cancellation. CLI and WPF smoke checks ran with isolated settings. Simulated compare and valid local reuse each transferred zero document bytes. On Helmet, Microsoft sign-in completed but Microsoft Graph returned HTTP 403 while listing the site. Live CLI inventory and the 40-byte replacement remain unverified.
+
 ## Bản tối ưu 1.2.0 — 13/11/2026
 
 Mã nguồn mới được kiểm tra trên Windows x64, .NET SDK 10.0.302. Kết quả dưới đây tách riêng thử tự động, phép đo trên dữ liệu lưu sẵn và thử site thật.

@@ -105,6 +105,12 @@ public sealed class Workspace
     }
     /// <summary>The data root for a normalised site URL, computed without creating or checking any folder.</summary>
     public static string DataRootFor(string siteUrl, string localRoot) => Locate(SafePaths.SiteUri(siteUrl).ToString().TrimEnd('/'), localRoot).DataRoot;
+    public string RootIdentity()
+    {
+        var identity = NativeFileInfo.DirectoryIdentity(LocalRoot) ?? throw new OperationException("PlanWorkspaceIdentityUnavailable", LocalRoot);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            FormattableString.Invariant($"{LocalRoot.ToUpperInvariant()}|{identity.VolumeSerial}|{identity.FileId}|{identity.CreationTime}"))));
+    }
     private static (string LocalRoot, string DataRoot) Locate(string siteUrl, string localRoot)
     {
         string full = Path.GetFullPath(localRoot);

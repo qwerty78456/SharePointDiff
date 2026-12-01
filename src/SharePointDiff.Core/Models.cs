@@ -35,7 +35,7 @@ public sealed class DiffEntry
 }
 public sealed record ScanResult(string SiteUrl, string LocalRoot, IReadOnlyList<DiffEntry> Entries,
     IReadOnlyList<string> RemoteFolders, IReadOnlyList<OperationIssue> Issues, DateTimeOffset ScannedAt, IReadOnlyList<LibraryInfo>? Libraries = null, IoStatistics? Statistics = null,
-    IReadOnlyList<LibraryReadInfo>? RemoteReads = null);
+    IReadOnlyList<LibraryReadInfo>? RemoteReads = null, string? ReportDirectory = null);
 /// <summary>Libraries seen (<see cref="Known"/>) and ticked (<see cref="Included"/>) at the last completed Compare in the main window.</summary>
 public sealed record LibrarySelection(IReadOnlyList<string> Known, IReadOnlyList<string> Included, DateTimeOffset ComparedAt);
 public enum Provenance { Pristine, Revert, Conflict, Unknown }
@@ -47,7 +47,7 @@ public sealed record CheckSummary(int NewFiles, long NewBytes, int Updates, long
     public bool HasWork => NewFiles + Updates > 0;
 }
 public sealed record CheckOutcome(ScanResult Scan, IReadOnlyList<LibraryInfo> Libraries, IReadOnlyList<LibraryInfo> NewLibraries, CheckSummary Summary, IReadOnlySet<string> LocallyChangedKeys);
-public sealed record WorkItem(DiffEntry Entry, bool Replace);
+public sealed record WorkItem(DiffEntry Entry, bool Replace, bool RequireVersion = false);
 public sealed record SyncPlan(IReadOnlyList<WorkItem> Items, int Reused, long NetworkBytes, long BackupBytes)
 {
     public int Missing => Items.Count(x => !x.Replace);

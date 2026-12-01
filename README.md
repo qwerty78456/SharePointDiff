@@ -14,6 +14,7 @@ Thư viện đi kèm / Bundled dependencies: [Third-party notices](THIRD-PARTY-N
 
 - [Hướng dẫn tiếng Việt](#hướng-dẫn-tiếng-việt)
 - [Kiểm tra khi đăng nhập Windows](#8-kiểm-tra-khi-đăng-nhập-windows)
+- [Dùng dòng lệnh](#9-dùng-dòng-lệnh)
 - [English guide](#english-guide)
 - [Build, kiểm thử và Git](#build-kiểm-thử-và-git)
 - [Kiến trúc và nguồn tham khảo](#kiến-trúc-và-nguồn-tham-khảo)
@@ -238,6 +239,62 @@ Tuỳ chọn **Kiểm tra thay đổi khi đăng nhập Windows** trong phần K
 - **Tắt:** bỏ chọn tuỳ chọn (luôn bỏ chọn được, kể cả khi điều kiện bật không còn đúng; mục Run bị gỡ), hoặc chọn Thoát trong menu khay. Nếu tắt trong Task Manager, cửa sổ chính sẽ báo đang bị tắt.
 - **Kiểm tra ngay** dừng lượt kiểm tra khi đăng nhập đang chờ mạng hoặc chờ thử lại, rồi kiểm tra ngay. So sánh hoặc Thực hiện trong cửa sổ chính sẽ huỷ thẻ thông báo cũ của agent. Một lượt Đồng bộ bị dừng hoặc còn lỗi được báo "Đồng bộ chưa xong", không báo "Đã khớp".
 
+### 9. Dùng dòng lệnh
+
+Cùng một tệp SharePointDiff.exe mở WPF khi nháy đúp và chạy lệnh trong CMD hoặc PowerShell. Gõ SharePointDiff.exe --help để xem hướng dẫn, hoặc dùng --gui để mở WPF từ terminal. Trên Windows 11 24H2 trở lên, nháy đúp chỉ mở WPF. Trên Windows cũ hơn, console có thể lóe lên khi khởi động.
+
+Trợ giúp, câu hỏi và thông báo trong terminal dùng tiếng Anh ASCII. Tên tệp có dấu có thể hiện dưới dạng \uXXXX trong terminal. Tên trên đĩa, báo cáo và giá trị sau khi đọc JSON giữ nguyên Unicode. WPF vẫn có hướng dẫn Tiếng Việt và English.
+
+Mở terminal trong thư mục giải nén. Dùng hồ sơ có sẵn từ WPF hoặc thêm hồ sơ bằng Tenant ID và Client ID được cấp theo mục 2.
+
+~~~powershell
+.\SharePointDiff.exe profile add Contoso --tenant contoso.onmicrosoft.com --client-id 11111111-1111-1111-1111-111111111111
+.\SharePointDiff.exe profile use Contoso
+.\SharePointDiff.exe profile list
+
+$site = 'https://contoso.sharepoint.com/sites/Engineering'
+$root = 'D:\Mirrors\Engineering'
+.\SharePointDiff.exe libraries --site $site --root $root
+.\SharePointDiff.exe compare --site $site --root $root
+.\SharePointDiff.exe apply --site $site --root $root --overwrite ask
+~~~
+
+- Có thể bỏ qua site, thư mục gốc hoặc hồ sơ nếu đã lưu cấu hình dùng chung. Các giá trị truyền trực tiếp chỉ có hiệu lực cho lệnh hiện tại. Có thể dùng cặp --tenant và --client-id thay cho --profile.
+- Lặp --library với ID lấy từ lệnh libraries để chọn thư viện. Mặc định dùng phạm vi đã lưu cho site/thư mục đó hoặc các thư viện tài liệu không ẩn nếu chưa có lựa chọn.
+- Lặp --file hoặc dùng --files-from với tệp UTF-8, mỗi dòng một đường dẫn tương đối có tên thư mục thư viện, ví dụ Docs/Ho so ban giao.pdf. Phạm vi tệp áp dụng cả khi ghi đè tất cả. Lượt so sánh vẫn kiểm kê các thư viện đã chọn.
+- keep là mặc định và chỉ thêm tệp thiếu. ask hỏi từng tệp khác biệt. selected ghi đè các tệp chỉ định bằng --file hoặc --files-from. all ghi đè mọi khác biệt đủ điều kiện trong phạm vi đã chọn. Tệp chỉ có trên máy được giữ nguyên và mọi bản ghi đè đều được sao lưu trước.
+- compare không tải nội dung tệp. Dùng --rehash-all để đọc lại toàn bộ nội dung trên máy hoặc --full-remote để đọc lại toàn bộ danh sách và metadata SharePoint.
+
+Lưu danh sách đã duyệt vào đường dẫn mới bên ngoài thư mục đối chiếu. Khi thực hiện, ứng dụng kiểm tra lại tài khoản và thư mục. Mục đã thay đổi được báo để duyệt lại, các mục còn khớp tiếp tục chạy.
+
+~~~powershell
+$plan = 'D:\Plans\engineering.json'
+.\SharePointDiff.exe compare --site $site --root $root --overwrite ask --save-plan $plan
+.\SharePointDiff.exe apply --plan $plan
+~~~
+
+Khi dùng --non-interactive hoặc chuyển hướng đầu vào/đầu ra, CLI không hỏi và không mở trình duyệt. Dùng hồ sơ có phiên hợp lệ. Hồ sơ FullControl chỉ giữ phiên trong tiến trình đang chạy. Có thể dùng apply không kèm --plan để so sánh và cập nhật cùng lần đăng nhập.
+
+~~~powershell
+$diff = .\SharePointDiff.exe compare --site $site --root $root --non-interactive --format json --exit-code | ConvertFrom-Json
+$code = $LASTEXITCODE
+$diff.data.counts
+$diff.reportDirectory
+~~~
+
+JSON gồm một kết quả trên stdout, có schemaVersion, exitCode, data, error và reportDirectory. Tiến độ xuất ở stderr. Đọc mã thoát bằng %ERRORLEVEL% trong CMD hoặc $LASTEXITCODE trong PowerShell. Ctrl+C dừng tác vụ và để lõi hoàn tất xác minh, ghi nhật ký cho tệp vừa thay.
+
+| Mã thoát | Ý nghĩa |
+|---|---|
+| 0 | Hoàn tất. |
+| 1 | Lỗi ngoài dự kiến. Xem công đoạn và nhật ký. |
+| 2 | Sai tham số, cấu hình hoặc danh sách đã lưu. |
+| 3 | Cần đăng nhập hoặc thiếu quyền. |
+| 4 | Có mục lỗi, chưa xác minh hoặc cần duyệt lại. |
+| 5 | Không thể chạy tác vụ, chẳng hạn do khóa thư mục, hết chỗ hoặc dịch vụ tạm thời. |
+| 10 | compare --exit-code hoàn tất và phát hiện khác biệt. Nếu có lỗi hoặc mục chưa xác minh thì trả 4. |
+| 130 | Đã hủy. Xem báo cáo để biết tệp nào đã hoàn tất. |
+
 ## English guide
 
 ### Requirements and launch
@@ -341,6 +398,23 @@ Untick the option (always possible, even when the conditions for turning it on n
 
 Version 1 supports commercial SharePoint Online and current file versions only. It does not upload, synchronize permissions or download version history/comments. Validate replacement on a separate test folder before using a new production mirror.
 
+### Command line
+
+Double-click SharePointDiff.exe to open WPF or run it in CMD or PowerShell. On Windows 11 24H2 or later, Explorer starts WPF without a console window. Older versions may briefly display a console. Run SharePointDiff.exe --help for ASCII English instructions or --gui to open WPF from a terminal.
+
+~~~powershell
+.\SharePointDiff.exe profile list
+$site = 'https://contoso.sharepoint.com/sites/Engineering'
+$root = 'D:\Mirrors\Engineering'
+.\SharePointDiff.exe libraries --site $site --root $root
+.\SharePointDiff.exe compare --site $site --root $root --overwrite ask --save-plan 'D:\Plans\engineering.json'
+.\SharePointDiff.exe apply --plan 'D:\Plans\engineering.json'
+~~~
+
+Use profile add NAME --tenant ID --client-id GUID to create an Entra profile and profile use NAME to select it. Omit site, root or profile to use saved settings. Repeat --library or --file to limit scope. Use --files-from for a UTF-8 list of paths relative to the mirror. The default keep mode adds missing files only. ask reviews differences one at a time, selected replaces explicit differences, and all replaces all eligible differences in scope. Use apply without --plan to compare and apply in the same sign-in session. The CLI skips saved-plan entries that changed and reports them for review.
+
+Use --non-interactive --format json with a valid saved sign-in for scripts. Redirected input or output also disables prompts and browser sign-in. A FullControl profile is available interactively for one process only. JSON uses stdout and progress uses stderr. Unicode filenames and metadata remain intact. See the exit-code table above. Ctrl+C stops the operation and allows an active commit to finish verification and journaling.
+
 ## Build, kiểm thử và Git
 
 Mở `SharePointDiff.sln` trong Visual Studio 2026 hoặc dùng .NET SDK 10:
@@ -396,6 +470,7 @@ Các cờ khác:
 | Thành phần | Trách nhiệm |
 |---|---|
 | `SharePointDiff.App` | WPF/MVVM, Fluent light theme, tài nguyên VI/EN, hồ sơ và lỗi chi tiết; agent khay (`--agent`) |
+| `SharePointDiff.Cli` | Phân tích lệnh, duyệt tệp, lưu danh sách, xuất JSON và mã thoát. Được gói trong cùng EXE với WPF. |
 | `SharePointDiff.Core` | MSAL (cache DPAPI), Graph/REST chỉ đọc, kiểm kê, hash, kế hoạch cập nhật, cache/backup/manifest, xoay vòng, kiểm tra nền |
 | `SharePointDiff.Tests` | Kiểm thử dữ liệu thử và HTTP giả lập |
 

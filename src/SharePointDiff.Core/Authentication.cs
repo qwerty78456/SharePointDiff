@@ -31,6 +31,8 @@ public sealed class BrowserAuthentication : ITokenProvider
     public IReadOnlyList<TokenPermissionReport> PermissionReports => permissions.Values.OrderBy(p => p.Resource, StringComparer.OrdinalIgnoreCase).ToArray();
     private static string ResourceKey(string resource) => resource.TrimEnd('/');
     public string? AccountName => account?.Username;
+    public string? AccountIdentity => account?.HomeAccountId?.Identifier is not { } id ? null :
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(profileBinding + "|" + id)));
     public string? CacheIdentity => account?.HomeAccountId?.Identifier is not { } id ? null :
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(profileBinding + "|" + id + "|" +
             string.Join('|', PermissionReports.Select(p => p.Resource + ":" + string.Join(',', p.GrantedScopes))))));
@@ -65,9 +67,18 @@ public sealed class BrowserAuthentication : ITokenProvider
     public Task<string> GetAsync(string resource, CancellationToken ct, bool refresh = false) => GetCoreAsync(resource, ct, refresh, true);
     /// <summary>User-initiated sign-in for each resource the reader will need. Fails closed: unless every resource's token was seen
     /// read-only, nothing from this sign-in stays on disk (the refresh token redeems tokens for every resource of the app).</summary>
-    public async Task SignInAsync(IReadOnlyList<string> resources, CancellationToken ct)
+    public async Task SignInAsync(IReadOnlyList<string> resources, CancellationToken ct, bool interactive = true)
     {
-        try { foreach (string resource in resources) await GetCoreAsync(resource, ct, false, true); }
+        try
+        {
+            string? identity = null;
+            foreach (string resource in resources)
+            {
+                await GetCoreAsync(resource, ct, false, interactive);
+                identity ??= AccountIdentity;
+                if (identity != AccountIdentity) throw new OperationException("SignInAccountChanged", resource);
+            }
+        }
         finally
         {
             if (resources.Any(r => !verified.Contains(ResourceKey(r))))

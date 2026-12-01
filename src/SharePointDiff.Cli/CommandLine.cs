@@ -1,0 +1,608 @@
+using System.Globalization;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using SharePointDiff.Core;
+
+namespace SharePointDiff.Cli;
+
+public sealed class CommandLine(TextReader input, TextWriter output, TextWriter diagnostics, bool redirected,
+    Func<Exception, string, string?, string> saveError, string version)
+{
+    private const string Graph = "https://graph.microsoft.com";
+    private const string Executable = "SharePointDiff.exe";
+    private static readonly JsonSerializerOptions OutputOptions = new() {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private string stage = "Parse arguments";
+    private string? target;
+    private string? reportDirectory;
+    private IReadOnlyList<TokenPermissionReport> permissions = [];
+    internal Func<ConnectionProfile, string, bool, CancellationToken, Task<CliSession>> Connect { get; init; } = ConnectAsync;
+    private sealed record Result(int ExitCode, object? Data = null, string? Message = null);
+    private sealed record Failure(string Code, string Stage, string? Path, string Reason, string? Log, string? LogError);
+
+    public async Task<int> RunAsync(string[] args, CancellationToken ct)
+    {
+        string name = args.Length == 0 || args[0].StartsWith('-') ? "help" : args[0];
+        bool json = args.Zip(args.Skip(1)).Any(x => x is ("--format", "json"));
+        Result result;
+        Failure? failure = null;
+        try
+        {
+            var command = Arguments.Parse(args);
+            if (command.Has("--version"))
+                result = new(0, new { version }, $"SharePoint Diff {version}");
+            else if (command.Help || command is { Command: "profile", ProfileCommand: null })
+            {
+                string help = Help(command);
+                result = new(0, new { help }, help);
+            }
+            else
+            {
+                ct.ThrowIfCancellationRequested();
+                result = command.Command == "profile"
+                    ? await ProfileAsync(command, ct)
+                    : await SiteCommandAsync(command, ct);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            result = new(130, Message: "Cancelled.");
+            failure = new("Cancelled", stage, target, "The operation was cancelled.", null, null);
+        }
+        catch (Exception ex)
+        {
+            int code = ExitFor(ex);
+            failure = Describe(ex);
+            result = new(code);
+        }
+
+        if (failure != null && !json)
+            Line(diagnostics, $"{name} - {failure.Stage}: {failure.Reason} [{failure.Code}]" +
+                (failure.Path == null ? "" : $"\nPath or resource: {failure.Path}") +
+                (failure.Log == null ? "" : $"\nLog: {failure.Log}") +
+                (failure.LogError == null ? "" : $"\n{failure.LogError}"));
+        if (json)
+        {
+            output.WriteLine(JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1, command = name, result.ExitCode, result.Data, result.Message, reportDirectory,
+                error = failure, permissions
+            }, OutputOptions));
+        }
+        else if (result.Message != null) Line(output, result.Message);
+        return result.ExitCode;
+    }
+
+    private async Task<Result> ProfileAsync(Arguments args, CancellationToken ct)
+    {
+        stage = "Read profiles";
+        target = SettingsStore.PathName;
+        if (args.ProfileCommand == "list")
+        {
+            var settings = SettingsStore.LoadExisting() ?? new();
+            var profiles = settings.Profiles.Select((p, i) => new { profile = p, isDefault = i == settings.SelectedProfile }).ToArray();
+            if (!args.Json)
+            {
+                foreach (var p in profiles)
+                    Line(output, $"{(p.isDefault ? "*" : " ")} {p.profile.Name} [{p.profile.TenantId}, {p.profile.ClientId}]");
+                if (profiles.Length == 0) Line(output, "No saved profiles. Use profile add to create one.");
+            }
+            return new(0, profiles);
+        }
+
+        stage = "Save profiles";
+        string name = args.Name!.Trim();
+        var add = args.ProfileCommand == "add" ? MakeProfile(name, args.Get("--tenant")!, args.Get("--client-id")!) : null;
+        ConnectionProfile? changed = null;
+        await SettingsStore.UpdateAsync(current =>
+        {
+            if (add != null)
+            {
+                if (current.Profiles.Any(p => SameName(p.Name, name)))
+                    throw Arguments.Invalid("A profile with that name already exists.", name);
+                current.Profiles.Add(add);
+                changed = add;
+            }
+            else
+            {
+                changed = FindProfile(current, name);
+                current.SelectedProfile = current.Profiles.IndexOf(changed);
+            }
+        }, ct);
+        return new(0, changed, add != null ? $"Profile added: {name}" : $"Default profile: {name}");
+    }
+
+    private async Task<Result> SiteCommandAsync(Arguments args, CancellationToken ct)
+    {
+        bool nonInteractive = redirected || args.Has("--non-interactive");
+        if (nonInteractive && args.Mode == ReplaceMode.Ask) throw Arguments.Invalid("--overwrite ask needs an interactive terminal.");
+        stage = "Read configuration";
+        var fromPlan = args.Get("--plan");
+        SavedPlan? saved = null;
+        if (fromPlan != null)
+        {
+            stage = "Read saved plan";
+            target = FullPath(fromPlan);
+            saved = SavedPlan.Read(target);
+        }
+        target = SettingsStore.PathName;
+        bool explicitConnection = args.Has("--site") && args.Has("--root") && args.Has("--tenant");
+        var settings = saved != null || explicitConnection ? new UserSettings() : SettingsStore.LoadExisting() ?? new();
+        string site = DiffService.NormalizeSite(saved?.Site ?? args.Get("--site") ?? settings.SiteUrl);
+        string rootOption = saved?.Root ?? args.Get("--root") ?? settings.LocalRoot;
+        if (string.IsNullOrWhiteSpace(rootOption)) throw new OperationException("InvalidRoot", SettingsStore.PathName);
+        string root = Path.TrimEndingDirectorySeparator(FullPath(rootOption));
+        target = root;
+        if (!Directory.Exists(root)) throw new OperationException("InvalidRoot", root);
+        var profile = saved?.Profile ?? ResolveProfile(args, settings);
+        profile = MakeProfile(profile.Name, profile.TenantId, profile.ClientId);
+        var savePath = args.Get("--save-plan") is { } path ? FullPath(path) : null;
+        if (savePath != null && (savePath.Equals(root, StringComparison.OrdinalIgnoreCase) ||
+            savePath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+            throw Arguments.Invalid("Save the plan outside the mirror folder.", savePath);
+        if (savePath != null && (File.Exists(savePath) || Directory.Exists(savePath)))
+            throw Arguments.Invalid("The plan path already exists. Choose a new path.", savePath);
+        var requestedFiles = ReadFiles(args);
+
+        string? rootIdentity = null;
+        if (saved != null || savePath != null)
+        {
+            stage = "Check mirror identity";
+            var workspace = new Workspace(site, root);
+            rootIdentity = workspace.RootIdentity();
+            if (saved != null && rootIdentity != saved.RootIdentity) throw new OperationException("PlanWorkspaceChanged", root);
+        }
+
+        stage = "Sign in";
+        target = site;
+        if (!nonInteractive)
+            Line(diagnostics, "Signing in to Microsoft. If a browser opens, complete sign-in there.");
+        using var session = await Connect(profile, site, !nonInteractive, ct);
+        permissions = session.Permissions;
+        WarnPermissions();
+        if (saved != null && session.AccountIdentity != saved.AccountIdentity)
+            throw new OperationException("PlanAccountChanged", site);
+        if (savePath != null && session.AccountIdentity == null)
+            throw new OperationException("PlanAccountUnavailable", site);
+
+        stage = "List libraries";
+        var service = new DiffService(session.Reader);
+        var listed = await service.ConnectAsync(site, root, ct);
+        if (args.Command == "libraries")
+        {
+            if (!args.Json) PrintLibraries(listed);
+            return new(0, new { site, root, libraries = listed });
+        }
+        var issues = new List<OperationIssue>();
+        var libraries = ChooseLibraries(listed, site, root, args, saved, issues);
+        if (!args.Json) PrintLibraries(libraries);
+        if (libraries.Length == 0 && saved != null)
+        {
+            if (!args.Json)
+                foreach (var issue in issues) Line(diagnostics, $"Compare: {issue.Path} [{issue.Code}: {Explain(issue.Code)}]");
+            return new(4, new { issues, skipped = saved.Items.Select(item => new { path = item.Path, code = "PlanLibraryChanged" }) },
+                "No approved libraries are available. No files applied.");
+        }
+
+        stage = "Compare";
+        target = root;
+        var progress = new TerminalProgress(diagnostics);
+        var scan = await service.ScanAsync(site, root, libraries, progress, ct,
+            options: new(args.Has("--rehash-all"), args.Has("--full-remote")));
+        reportDirectory = scan.ReportDirectory;
+        issues.AddRange(scan.Issues);
+        var entries = saved == null ? FilterEntries(scan.Entries, requestedFiles) : scan.Entries;
+        var skipped = new List<OperationIssue>();
+        SyncPlan plan;
+        if (saved == null)
+        {
+            stage = "Select files";
+            var selected = entries.Where(e => e.Status == DiffStatus.MissingLocal).Select(e => SafePaths.Key(e.RelativePath)).ToHashSet();
+            if (args.Mode == ReplaceMode.Selected) selected.UnionWith(requestedFiles!.Keys);
+            if (args.Mode == ReplaceMode.Ask) await AskAsync(entries.Where(e => e.IsDifference), selected, ct);
+            var mode = args.Mode switch
+            {
+                ReplaceMode.All => OverwriteMode.AllDifferences,
+                ReplaceMode.Ask or ReplaceMode.Selected => OverwriteMode.Selected,
+                _ => OverwriteMode.KeepLocal
+            };
+            plan = DiffService.Estimate(DiffService.Plan(entries, selected, mode).Items.Select(w => w with { RequireVersion = true }).ToArray());
+        }
+        else
+        {
+            stage = "Recheck saved plan";
+            var byPath = entries.ToDictionary(e => SafePaths.Key(e.RelativePath));
+            var work = new List<WorkItem>();
+            foreach (var item in saved.Items)
+            {
+                ct.ThrowIfCancellationRequested();
+                var entry = byPath.GetValueOrDefault(SafePaths.Key(item.Path));
+                if (item.Recheck(entry) is { } reason)
+                    skipped.Add(new(reason, item.Path, "Review this file again before applying it."));
+                else work.Add(new(entry!, item.Replace, RequireVersion: true));
+            }
+            plan = DiffService.Estimate(work);
+            entries = saved.Items.Select(item => byPath.GetValueOrDefault(SafePaths.Key(item.Path))).OfType<DiffEntry>().ToArray();
+        }
+
+        string estimate = $"New: {plan.Missing} | Replace: {plan.Replacements} | Reuse: {plan.Reused} | " +
+            $"Estimated download: {plan.NetworkBytes} bytes | Backup: {plan.BackupBytes} bytes";
+        if (!args.Json)
+        {
+            foreach (var entry in entries.Where(e => e.Status != DiffStatus.Match)) Line(output, DescribeEntry(entry));
+            foreach (var issue in issues.Concat(skipped))
+                Line(diagnostics, $"Compare: {issue.Path} [{issue.Code}: {Explain(issue.Code)}]");
+            Line(output, estimate);
+            Line(output, $"Compare report: {reportDirectory}");
+        }
+
+        if (savePath != null)
+        {
+            stage = "Save approved plan";
+            target = savePath;
+            if (new Workspace(site, root).RootIdentity() != rootIdentity)
+                throw new OperationException("PlanWorkspaceChanged", root);
+            await JsonFiles.WriteNewAsync(savePath, SavedPlan.Create(scan, profile, session.AccountIdentity!, rootIdentity!, plan), ct);
+            if (!args.Json) Line(output, $"Saved plan: {savePath}");
+        }
+
+        var projection = ProjectScan(scan, entries, plan, issues, savePath);
+        int scanCode = issues.Count > 0 || entries.Any(e => e.Status is DiffStatus.Error or DiffStatus.Unverified) ? 4 : 0;
+        if (args.Command == "compare")
+        {
+            if (scanCode == 0 && args.Has("--exit-code") && entries.Any(e => e.Status != DiffStatus.Match)) scanCode = 10;
+            return new(scanCode, projection);
+        }
+
+        stage = "Apply";
+        var applied = plan.Items.Count == 0 ? null : await new SyncEngine(session.Reader).ApplyAsync(scan, plan, progress, ct, rootIdentity);
+        if (applied != null)
+        {
+            reportDirectory = applied.RunDirectory;
+            if (!args.Json)
+            {
+                foreach (var transfer in applied.Results)
+                    Line(transfer.Error == null ? output : diagnostics,
+                        $"{transfer.Status}: {transfer.Path}" + (transfer.Error == null ? "" : $" [{transfer.Error}: {Explain(transfer.Error)}]") +
+                        (transfer.BackupPath == null ? "" : $" | Backup: {transfer.BackupPath}") +
+                        (transfer.PreservedPath == null ? "" : $" | Preserved: {transfer.PreservedPath}"));
+                if (applied.StopReason is { } reason) Line(diagnostics, $"Apply stopped: {Explain(reason)} [{reason}]");
+                Line(output, $"Apply report: {applied.RunDirectory}");
+            }
+        }
+        if (skipped.Count > 0 && reportDirectory != null)
+        {
+            stage = "Write saved plan review report";
+            target = Path.Combine(reportDirectory, "cli-skipped.json");
+            await JsonFiles.WriteNewAsync(target, skipped, CancellationToken.None);
+        }
+        int status = applied?.Cancelled == true || ct.IsCancellationRequested ? 130
+            : applied?.StopReason is { } stop ? ExitFor(stop)
+            : scanCode != 0 || skipped.Count > 0 || applied?.Results.Any(r => r.Status != "Verified") == true ? 4 : 0;
+        var transfers = applied?.Results.Select(r => new { r.Path, r.Status, r.BackupPath, r.PreservedPath, r.OldSha256,
+            r.NewSha256, r.SharePointHash, r.BytesDownloaded, r.Error, r.Attempts, r.Stalls }).ToArray();
+        return new(status, new { scan = projection, skipped, transfers, stopReason = applied?.StopReason, statistics = applied?.Statistics },
+            applied == null ? "No files applied." : $"Downloaded content: {applied.Results.Sum(r => r.BytesDownloaded)} bytes");
+    }
+
+    private static object ProjectScan(ScanResult scan, IReadOnlyList<DiffEntry> entries, SyncPlan plan, List<OperationIssue> issues, string? savedPlan)
+    {
+        var counting = entries.GroupBy(e => e.Status).ToDictionary(g => g.Key, g => g.Count());
+        return new
+        {
+            site = scan.SiteUrl, root = scan.LocalRoot, scan.ScannedAt, scan.ReportDirectory, scan.Libraries, scan.RemoteReads,
+            scan.Statistics, savedPlan,
+            counts = Enum.GetValues<DiffStatus>().ToDictionary(s => s.ToString(), s => counting.GetValueOrDefault(s)),
+            estimate = new { plan.Missing, plan.Replacements, plan.Reused, plan.NetworkBytes, plan.BackupBytes },
+            selected = plan.Items.Select(w => new { path = w.Entry.RelativePath, w.Replace }),
+            issues = issues.Select(i => new { i.Code, i.Path }),
+            entries = entries.Select(e => new
+            {
+                path = e.RelativePath, e.Status, issue = e.Issue?.Code,
+                local = e.Local == null ? null : new { e.Local.Hashes, e.Local.HashBasis, e.Local.LastHashedAt },
+                sharePoint = e.Remote == null ? null : new { e.Remote.Size, e.Remote.QuickXorHash, e.Remote.ETag,
+                    e.Remote.LibraryId, e.Remote.ItemId, metadataReadAt = e.Remote.Metadata.ObservedAt }
+            })
+        };
+    }
+
+    private async Task AskAsync(IEnumerable<DiffEntry> entries, HashSet<string> selected, CancellationToken ct)
+    {
+        bool all = false;
+        foreach (var entry in entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!all)
+            {
+                Line(diagnostics, DescribeEntry(entry));
+                for (;;)
+                {
+                    diagnostics.Write("Replace this file? [y/N/a=all remaining/q=quit] ");
+                    diagnostics.Flush();
+                    string? response = (await Task.Run(input.ReadLine).WaitAsync(ct))?.Trim().ToLowerInvariant();
+                    if (response is null or "q" or "quit") throw new CliInputException("SelectionCancelled", "File selection was cancelled.");
+                    if (response is not ("" or "n" or "no" or "y" or "yes" or "a")) continue;
+                    if (response is "y" or "yes" or "a") selected.Add(SafePaths.Key(entry.RelativePath));
+                    all = response == "a";
+                    break;
+                }
+            }
+            else selected.Add(SafePaths.Key(entry.RelativePath));
+        }
+    }
+
+    private static LibraryInfo[] ChooseLibraries(IReadOnlyList<LibraryInfo> listed, string site, string root, Arguments args,
+        SavedPlan? saved, List<OperationIssue> issues)
+    {
+        if (saved != null)
+        {
+            var byId = listed.ToDictionary(x => LibrarySelectionStore.Id(x.Id));
+            var selected = new List<LibraryInfo>();
+            foreach (var expected in saved.Libraries)
+            {
+                var lib = byId.GetValueOrDefault(LibrarySelectionStore.Id(expected.Id));
+                if (lib == null || lib.DriveId != expected.DriveId || lib.LocalFolder != expected.Folder)
+                    issues.Add(new("PlanLibraryChanged", expected.Folder));
+                else selected.Add(lib);
+            }
+            return selected.ToArray();
+        }
+        bool explicitLibraries = args.Has("--library");
+        var ids = explicitLibraries ? args.Values("--library") :
+            LibrarySelectionStore.Read(Workspace.DataRootFor(site, root))?.Included;
+        if (ids == null)
+        {
+            if (listed.Count == 0) throw new OperationException("NoLibrariesSelected", site);
+            return listed.ToArray();
+        }
+        var keys = ids.Select(LibrarySelectionStore.Id).ToHashSet();
+        var available = listed.Where(x => keys.Remove(LibrarySelectionStore.Id(x.Id))).ToArray();
+        foreach (string key in keys)
+        {
+            if (explicitLibraries) throw Arguments.Invalid("Library ID is not available at this site.", key);
+            issues.Add(new("LibraryNotAvailable", key));
+        }
+        if (available.Length == 0) throw new OperationException("NoLibrariesSelected", site);
+        return available;
+    }
+
+    private static Dictionary<string, string>? ReadFiles(Arguments args)
+    {
+        if (!args.Has("--file") && !args.Has("--files-from")) return null;
+        var files = new Dictionary<string, string>();
+        void Add(string relative, string? source)
+        {
+            try { SafePaths.Parts(relative); files.TryAdd(SafePaths.Key(relative), relative); }
+            catch (OperationException ex)
+            { throw new CliInputException("InvalidFilePath", $"Invalid relative file path: {relative}", source ?? relative, ex); }
+        }
+        foreach (var file in args.Values("--file")) Add(file, null);
+        if (args.Get("--files-from") is { } path)
+        {
+            int lineNumber = 0;
+            try
+            {
+                foreach (var line in File.ReadLines(FullPath(path), new UTF8Encoding(false, true)))
+                {
+                    lineNumber++;
+                    if (line.Length > 0) Add(line, $"{path}, line {lineNumber}");
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
+            { throw new CliInputException("FileListReadFailed", "Could not read the UTF-8 file list.", path, ex); }
+        }
+        if (files.Count == 0) throw Arguments.Invalid("The file selection is empty.");
+        return files;
+    }
+
+    private static IReadOnlyList<DiffEntry> FilterEntries(IReadOnlyList<DiffEntry> entries, Dictionary<string, string>? requested)
+    {
+        if (requested == null) return entries;
+        var result = entries.Where(e => requested.ContainsKey(SafePaths.Key(e.RelativePath))).ToArray();
+        var found = result.Select(e => SafePaths.Key(e.RelativePath)).ToHashSet();
+        if (requested.FirstOrDefault(pair => !found.Contains(pair.Key)).Value is { } missing)
+            throw Arguments.Invalid("File was not found in the selected libraries or on disk.", missing);
+        return result;
+    }
+
+    private void PrintLibraries(IEnumerable<LibraryInfo> libraries)
+    {
+        Line(output, "Libraries in scope:");
+        foreach (var library in libraries) Line(output, $"{library.Id} | {library.Title} | {library.LocalFolder}");
+    }
+
+    private void WarnPermissions()
+    {
+        if (!permissions.Any(p => !p.IsReadOnly)) return;
+        Line(diagnostics, "Sign-in is available for this process only. The Entra permissions do not qualify for session storage.");
+        foreach (var p in permissions)
+            Line(diagnostics, $"{p.Resource}: {(p.ScopesReadable ? string.Join(", ", p.GrantedScopes) : "Granted permissions could not be read.")}");
+        Line(diagnostics, "Required read permissions: Microsoft Graph Sites.Read.All and SharePoint AllSites.Read.");
+        var rejected = permissions.SelectMany(p => p.RejectedScopes).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (rejected.Length > 0) Line(diagnostics, "Remove these permissions to save the session: " + string.Join(", ", rejected));
+    }
+
+    private static async Task<CliSession> ConnectAsync(ConnectionProfile profile, string site, bool interactive, CancellationToken ct)
+    {
+        var auth = new BrowserAuthentication(profile, cacheDirectory: SettingsStore.TokenCacheDirectory);
+        await auth.SignInAsync([Graph, new Uri(site).GetLeftPart(UriPartial.Authority)], ct, interactive);
+        var tokens = new PinnedAccount(auth, auth.AccountIdentity, interactive);
+        return new(new SharePointReader(tokens), auth.AccountIdentity, auth.PermissionReports);
+    }
+
+    private sealed class PinnedAccount(BrowserAuthentication auth, string? expected, bool interactive) : ITokenProvider
+    {
+        public string? CacheIdentity => auth.CacheIdentity;
+        public async Task<string> GetAsync(string resource, CancellationToken ct, bool refresh = false)
+        {
+            string token = await (interactive ? auth.Interactive : auth.Background).GetAsync(resource, ct, refresh);
+            if (auth.AccountIdentity != expected) throw new OperationException("SignInRequired", resource);
+            return token;
+        }
+    }
+
+    private static ConnectionProfile ResolveProfile(Arguments args, UserSettings settings)
+    {
+        if (args.Get("--tenant") is { } tenant) return MakeProfile("Command line", tenant, args.Get("--client-id")!);
+        if (args.Get("--profile") is { } name) return FindProfile(settings, name);
+        if (settings.Profiles.Count == 0) throw new OperationException("InvalidProfile", SettingsStore.PathName);
+        return settings.Profiles[settings.SelectedProfile];
+    }
+
+    private static ConnectionProfile FindProfile(UserSettings settings, string name)
+    {
+        // Old settings may contain duplicates. Never guess between credentials.
+        var matches = settings.Profiles.Where(p => SameName(p.Name, name)).Take(2).ToArray();
+        if (matches.Length != 1) throw Arguments.Invalid("Profile name was not found or is ambiguous.", name);
+        return matches[0];
+    }
+
+    private static ConnectionProfile MakeProfile(string name, string tenant, string client)
+    {
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(tenant) ||
+            tenant.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '-')) || !Guid.TryParse(client, out var id))
+            throw new OperationException("InvalidProfile", name);
+        return new(name, tenant.ToLowerInvariant(), id.ToString("D"));
+    }
+
+    private static bool SameName(string a, string b) => string.Equals(SafePaths.Key(a), SafePaths.Key(b), StringComparison.Ordinal);
+    private static string FullPath(string path)
+    {
+        try { return Path.GetFullPath(path); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        { throw new CliInputException("InvalidPath", "Enter a valid Windows path.", path, ex); }
+    }
+
+    private Failure Describe(Exception ex)
+    {
+        string code = ex is CliInputException inputError ? inputError.Code : (ex as OperationException)?.Code ?? ex.GetType().Name;
+        string operation = ex.Data["Operation"] as string ?? stage;
+        string? path = (ex as CliInputException)?.Path ?? (ex as OperationException)?.ItemPath ?? ex.Data["Path"] as string ?? target;
+        string? log = null, logError = null;
+        if (ex is not CliInputException { InnerException: null })
+        {
+            try { log = saveError(ex, operation, path); }
+            catch (Exception writeError) when (writeError is IOException or UnauthorizedAccessException)
+            { logError = $"Could not write diagnostic log in {SettingsStore.LogDirectory} ({writeError.GetType().Name})."; }
+        }
+        return new(code, operation, path, ex is CliInputException ? ex.Message : Explain(code), log, logError);
+    }
+
+    private static int ExitFor(Exception ex) => ex switch
+    {
+        CliInputException { Code: "SelectionCancelled" } => 130,
+        CliInputException => 2,
+        OperationException op => ExitFor(op.Code),
+        UnauthorizedAccessException or IOException or HttpRequestException => 5,
+        _ => 1
+    };
+    private static int ExitFor(string code) => code switch
+    {
+        "InvalidSite" or "InvalidRoot" or "InvalidProfile" or "SettingsRead" or "NoLibrariesSelected" or "AgentNotReady"
+            or "PlanWorkspaceChanged" or "PlanVersionUnavailable" or "PlanWorkspaceIdentityUnavailable" => 2,
+        "SignInRequired" or "AccessDenied" or "AuthenticationFailed" or "PlanAccountChanged" or "SignInAccountChanged"
+            or "PlanAccountUnavailable" => 3,
+        _ => 5
+    };
+
+    private static string Explain(string code) => code switch
+    {
+        "InvalidSite" => "Enter an HTTPS SharePoint Online site URL with --site or in settings.",
+        "InvalidRoot" => "Enter an existing mirror folder with --root or in settings.",
+        "InvalidProfile" => "Use a valid profile with a tenant and a client ID. Run profile list to check the available profiles.",
+        "SettingsRead" => "Could not read the shared settings file.",
+        "SettingsBusy" => "Another process is writing the shared settings. Try again.",
+        "WorkspaceBusy" => "Another operation is using this mirror. Try again when it finishes.",
+        "NoLibrariesSelected" => "No available libraries were selected. Run libraries to check their IDs.",
+        "AgentNotReady" => "The saved library selection cannot be read. Pass --library with a current library ID.",
+        "PlanWorkspaceChanged" => "The mirror folder is different from the one that was approved.",
+        "PlanLibraryChanged" => "The library is unavailable or its folder mapping has changed.",
+        "LibraryNotAvailable" => "A previously selected library is unavailable.",
+        "PlanWorkspaceIdentityUnavailable" => "Windows could not verify the identity of this folder. Use a supported local folder for saved plans.",
+        "PlanAccountChanged" or "SignInAccountChanged" => "The Microsoft account did not match the approved session.",
+        "PlanAccountUnavailable" => "The Microsoft account could not be identified for a saved plan.",
+        "PlanVersionUnavailable" => "SharePoint did not return a file version. This entry cannot be saved for later.",
+        "SignInRequired" => "No valid saved sign-in is available. Run the command in a terminal that can open the sign-in page.",
+        "AccessDenied" => "Microsoft denied access to this site or resource.",
+        "AuthenticationFailed" => "Microsoft sign-in failed or timed out. See the log for the Microsoft error.",
+        "AuthNetworkFailed" => "Could not reach the Microsoft sign-in service.",
+        "RetryLater" or "ServiceUnavailable" => "Microsoft is throttling requests or the service is unavailable. Try again later.",
+        "FileChanged" => "The file on disk changed after it was compared.",
+        "RemoteChanged" or "RemoteMissing" => "The SharePoint file changed or is unavailable. Compare again.",
+        "RemoteMissingOrUnreadable" => "The approved SharePoint file could not be found in this scan.",
+        "MetadataIncomplete" => "SharePoint did not return all metadata required to install this file.",
+        "ManifestWriteFailed" => "The installed-file manifest could not be written.",
+        "LocalReadFailed" => "A local file or directory could not be read.",
+        "StaleInstallTemp" => "A temporary installation file from an earlier operation requires review.",
+        "IncompleteInventory" or "UnscannedLibrary" => "This library could not be fully inventoried.",
+        "TokenCacheUnavailable" => "The Windows account could not use the protected sign-in cache.",
+        "DiskFull" => "There is not enough disk space for staging and backup.",
+        "CommitPathConflict" => "The destination changed during replacement. Check the preserved copy and backup.",
+        "HashMismatch" => "The bytes did not match the expected file hash.",
+        "LinkBlocked" or "OutsideRoot" or "PathCollision" => "The path cannot be used safely in this mirror.",
+        "IOException" or "FileIoError" or "UnauthorizedAccessException" => "A file could not be read or written. Check the log for the system error.",
+        _ => "The operation could not complete. Check the diagnostic log or report."
+    };
+
+    private static string DescribeEntry(DiffEntry e) =>
+        $"{e.Status}: {e.RelativePath} | Local: {e.Local?.Hashes.Size.ToString(CultureInfo.InvariantCulture) ?? "-"} bytes, " +
+        $"{e.Local?.Hashes.QuickXorHash ?? "-"} | SharePoint: {e.Remote?.Size.ToString(CultureInfo.InvariantCulture) ?? "-"} bytes, " +
+        (e.Remote?.QuickXorHash ?? "-") + (e.Issue == null ? "" : $" [{e.Issue.Code}]");
+
+    // Escape dynamic text as well so even legacy console code pages can display it without loss.
+    // The JSON serializer preserves the original string values independently of this display format.
+    private static void Line(TextWriter writer, string text)
+    {
+        var printable = new StringBuilder(text.Length);
+        foreach (char c in text)
+            if (c is '\r' or '\n' || c is >= ' ' and <= '~') printable.Append(c);
+            else printable.Append(@"\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+        writer.WriteLine(printable.ToString());
+    }
+
+    private sealed class TerminalProgress(TextWriter writer) : IProgress<OperationProgress>
+    {
+        private long last;
+        public void Report(OperationProgress value)
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            long previous = Interlocked.Read(ref last);
+            if (previous != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(previous, now) < TimeSpan.FromMilliseconds(500)) return;
+            if (Interlocked.CompareExchange(ref last, now, previous) != previous) return;
+            string count = value.Total > 0 ? $" {value.Completed}/{value.Total}" : "";
+            Line(writer, $"{value.Code}{count}" + (value.Path == null ? "" : $" - {value.Path}"));
+        }
+    }
+
+    private static string Help(Arguments args)
+    {
+        const string connection = "Connection: [--site URL] [--root FOLDER] [--profile NAME | --tenant ID --client-id GUID]";
+        const string selection = "Scope: [--library ID]... [--file PATH]... [--files-from UTF8_FILE]\n" +
+            "       [--overwrite keep|ask|selected|all] [--rehash-all] [--full-remote]";
+        const string automation = "Use --format json for one machine-readable result.\n" +
+            "Use --non-interactive to disable browser sign-in and prompts.";
+        return args.Command switch
+        {
+            "compare" => $"Usage: {Executable} compare [--save-plan FILE] [--exit-code]\n{connection}\n{selection}\n{automation}",
+            "apply" => $"Usage: {Executable} apply [--plan FILE]\n{connection}\n{selection}\n{automation}\n" +
+                "A saved plan fixes connection and selection. The default mode adds missing files only.",
+            "libraries" => $"Usage: {Executable} libraries\n{connection}\n{automation}",
+            "profile" => $"Usage: {Executable} profile list | add NAME --tenant ID --client-id GUID | use NAME\n" +
+                "The settings file is shared with the desktop app. Use --format json for scripts.",
+            _ => $"SharePoint Diff command line\nUsage: {Executable} <command> [options]\n\n" +
+                "Commands:\n  profile    List, add, or select sign-in profiles\n  libraries  List document libraries\n" +
+                "  compare    Compare file sizes and hashes without downloading files\n  apply      Add missing files or replace approved differences\n\n" +
+                $"Use {Executable} <command> --help for options.\nUse --gui for the desktop window and --version for the version."
+        };
+    }
+}
+
+internal sealed record CliSession(IRemoteReader Reader, string? AccountIdentity, IReadOnlyList<TokenPermissionReport> Permissions) : IDisposable
+{
+    public void Dispose() => (Reader as IDisposable)?.Dispose();
+}

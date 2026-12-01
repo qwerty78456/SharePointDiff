@@ -14,14 +14,22 @@ internal static class NativeFileInfo
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int kind, out BasicInfo info, uint size);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int kind, out IdInfo info, uint size);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int kind, out StandardInfo info, uint size);
-    public static FileIdentity? TryRead(FileStream file)
+    public static FileIdentity? TryRead(FileStream file) => TryRead(file.SafeFileHandle);
+    private static FileIdentity? TryRead(SafeFileHandle file)
     {
         if (!OperatingSystem.IsWindows()) return null;
-        if (!GetFileInformationByHandleEx(file.SafeFileHandle, 0, out BasicInfo basic, (uint)Marshal.SizeOf<BasicInfo>()) ||
-            !GetFileInformationByHandleEx(file.SafeFileHandle, 18, out IdInfo id, (uint)Marshal.SizeOf<IdInfo>()) ||
-            !GetFileInformationByHandleEx(file.SafeFileHandle, 1, out StandardInfo standard, (uint)Marshal.SizeOf<StandardInfo>())) return null;
+        if (!GetFileInformationByHandleEx(file, 0, out BasicInfo basic, (uint)Marshal.SizeOf<BasicInfo>()) ||
+            !GetFileInformationByHandleEx(file, 18, out IdInfo id, (uint)Marshal.SizeOf<IdInfo>()) ||
+            !GetFileInformationByHandleEx(file, 1, out StandardInfo standard, (uint)Marshal.SizeOf<StandardInfo>())) return null;
         IoMetrics.Add("Identity.Reads");
         return new(id.Volume, id.Low.ToString("x16") + id.High.ToString("x16"), standard.Length, basic.Creation, basic.Write, basic.Change);
+    }
+    public static FileIdentity? DirectoryIdentity(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        const uint backupSemantics = 0x02000000;
+        using var handle = CreateFileW(Path.TrimEndingDirectorySeparator(path), 0, 7, IntPtr.Zero, 3, backupSemantics, IntPtr.Zero);
+        return handle.IsInvalid ? null : TryRead(handle);
     }
     public static bool SameObject(FileIdentity? a, FileIdentity? b) => a != null && b != null && a.VolumeSerial == b.VolumeSerial && a.FileId == b.FileId;
     public static string? FinalPath(FileStream file)

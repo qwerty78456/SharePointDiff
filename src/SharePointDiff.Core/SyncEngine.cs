@@ -7,11 +7,14 @@ public sealed class SyncEngine(IRemoteReader remote)
 {
     // Deterministic fault/race injection at the actual filesystem boundary, never configured by the UI.
     internal Action<string, string>? Checkpoint { get; init; }
-    public async Task<ApplyResult> ApplyAsync(ScanResult scan, SyncPlan plan, IProgress<OperationProgress>? progress, CancellationToken ct)
+    public async Task<ApplyResult> ApplyAsync(ScanResult scan, SyncPlan plan, IProgress<OperationProgress>? progress, CancellationToken ct,
+        string? expectedRootIdentity = null)
     {
         using var measurements = IoMetrics.Begin("Apply");
         var workspace = new Workspace(scan.SiteUrl, scan.LocalRoot);
         using var gate = WorkspaceLock.Acquire(workspace);
+        if (expectedRootIdentity != null && workspace.RootIdentity() != expectedRootIdentity)
+            throw new OperationException("PlanWorkspaceChanged", workspace.LocalRoot);
         using var schemaScope = SchemaStorage.Begin(workspace);
         string run = workspace.CreateRun();
         await JsonFiles.WriteAsync(Path.Combine(run, "plan.json"), plan, ct);
@@ -168,7 +171,7 @@ public sealed class SyncEngine(IRemoteReader remote)
                 {
                     // A cheap Graph-only check prevents needless content transfer of an obsolete plan.
                     var start = await remote.ReadContentStateAsync(file, ct);
-                    if (!SameContent(file, start) || (string.IsNullOrEmpty(file.QuickXorHash) && file.ETag != start.ETag))
+                    if (!SameContent(file, start) || !SameVersion(file, start, work.RequireVersion || string.IsNullOrEmpty(file.QuickXorHash)))
                         throw new OperationException("RemoteChanged", entry.RelativePath);
                     file = start; sourceObserved = true;
                     string partial = cache + ".partial";
@@ -204,7 +207,7 @@ public sealed class SyncEngine(IRemoteReader remote)
             }
             finally { cacheLock.Release(); }
             var current = await remote.RefreshAsync(file, ct);
-            if (!SameContent(file, current) || ((sourceObserved || string.IsNullOrEmpty(file.QuickXorHash)) && current.ETag != file.ETag))
+            if (!SameContent(file, current) || !SameVersion(file, current, work.RequireVersion || sourceObserved || string.IsNullOrEmpty(file.QuickXorHash)))
                 throw new OperationException("RemoteChanged", entry.RelativePath);
             if (!current.Metadata.Complete) throw new OperationException("MetadataIncomplete", entry.RelativePath);
             file = current;
@@ -287,6 +290,8 @@ public sealed class SyncEngine(IRemoteReader remote)
         }
     }
     private static bool SameContent(RemoteFile a, RemoteFile b) => a.ItemId == b.ItemId && a.DriveId == b.DriveId && a.Size == b.Size && a.QuickXorHash == b.QuickXorHash;
+    private static bool SameVersion(RemoteFile a, RemoteFile b, bool required) =>
+        !required || (a.ETag == b.ETag && a.ListItemId == b.ListItemId);
     private static bool Matches(FileHashes h, RemoteFile file) => h.Size == file.Size && (string.IsNullOrEmpty(file.QuickXorHash) || h.QuickXorHash == file.QuickXorHash);
     /// <param name="LibraryId">Lets retention delete a superseded entry only when its library was read completely.</param>
     internal sealed record CacheStamp(string Sha256, string ETag, string? LibraryId = null, string? DriveId = null, string? ItemId = null);
