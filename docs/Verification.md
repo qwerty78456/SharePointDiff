@@ -1,5 +1,15 @@
 # Verification / Báo cáo kiểm chứng
 
+## 1.3.1 — Phân trang metadata SharePoint
+
+Đã tái hiện lỗi của 1.3.0 bằng REST giả lập. Lượt đầu đọc items theo bộ chọn thư viện có dấu nháy. Liên kết sang trang hai dùng %27 cho cùng dấu nháy. Bản cũ từ chối đường dẫn này ở PagesAsync, trước khi gửi yêu cầu đọc trang hai.
+
+Bản vá đọc đủ metadata từ cả hai trang khi liên kết là URL đầy đủ hoặc đường dẫn tương đối. Kiểm thử giữ nguyên truy vấn $skiptoken và chặn 9 dạng liên kết không hợp lệ trước khi gửi yêu cầu sang trang tiếp theo. Một lỗi phân trang mới được báo bằng InvalidPagingLink, số trang, địa chỉ API đang đọc và lý do dừng. Chi tiết từ chối không ghi giá trị $skiptoken.
+
+Toàn bộ 201 ca kiểm thử đạt. EXE lấy từ ZIP được thử lại trong PowerShell, CMD, cửa sổ WPF và khay hệ thống. Hồi quy phân trang dùng máy chủ giả lập, chưa thử lại trên hai thư viện thật đã báo lỗi.
+
+The regression reproduces the 1.3.0 failure with a SharePoint REST continuation that escapes the list selector's quotes as %27. Both absolute and relative links to the same collection work. Nine invalid-link cases are rejected before any follow-up request. The 201 automated tests and packaged CLI/WPF smoke checks passed. The affected live libraries were not rescanned.
+
 ## 1.3.0 — WPF và dòng lệnh trong cùng một EXE
 
 Trên Windows 11 24H2 (build 26100), EXE đã được thử qua ShellExecute từ một tiến trình không có console. Cửa sổ SharePoint Diff mở và đóng bình thường. AttachConsole xác nhận tiến trình WPF không được cấp console. Gọi không tham số từ console đang mở hiện trợ giúp và trả mã 0. Tín hiệu Ctrl+Break gửi riêng cho tiến trình CLI đang chờ khóa cấu hình trả mã 130 qua cùng bộ xử lý Ctrl+C.

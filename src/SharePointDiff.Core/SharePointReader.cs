@@ -125,20 +125,46 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
     private async Task<List<JsonElement>> PagesAsync(string url, CancellationToken ct)
     {
         var items = new List<JsonElement>();
-        var expected = new Uri(url); var seen = new HashSet<string>();
+        var expected = new Uri(url);
+        var endpoint = expected.GetLeftPart(UriPartial.Path);
+        bool sharePointRest = expected.Host.EndsWith(".sharepoint.com", StringComparison.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         string? next = url;
         while (next != null)
         {
-            var uri = new Uri(next);
-            if (uri.Scheme != "https" || uri.Authority != expected.Authority || uri.UserInfo.Length != 0 ||
-                !uri.AbsolutePath.Equals(expected.AbsolutePath, StringComparison.OrdinalIgnoreCase) || !seen.Add(next) || seen.Count > 100000)
-                throw new OperationException("InvalidDeltaLink", expected.GetLeftPart(UriPartial.Path));
-            var page = await GetAsync(next, ct);
-            if (!page.TryGetProperty("value", out var values) || values.ValueKind != JsonValueKind.Array) throw new OperationException("IncompleteInventory", expected.GetLeftPart(UriPartial.Path));
+            OperationException InvalidPage(string reason) => new OperationException("InvalidPagingLink", endpoint,
+                new InvalidDataException($"Page {seen.Count + 1}: {reason} Expected endpoint: {endpoint}"));
+            if (string.IsNullOrWhiteSpace(next) || !Uri.TryCreate(expected, next, out var uri))
+                throw InvalidPage("The next-page link is not a valid URL.");
+            if (uri.Scheme != "https" || uri.Authority != expected.Authority)
+                throw InvalidPage("The next-page link does not use the same HTTPS origin.");
+            if (uri.UserInfo.Length != 0 || uri.Fragment.Length != 0)
+                throw InvalidPage("The next-page link includes user information or a fragment.");
+            if (!SamePagePath(expected, uri, sharePointRest))
+                throw InvalidPage($"The next-page link uses a different API path ({uri.AbsolutePath}).");
+            if (seen.Count >= 100000 || !seen.Add(uri.Query))
+                throw InvalidPage("The next-page link repeated or exceeded the page limit.");
+            // Validate the endpoint, then send the server's cursor without rebuilding its query.
+            var page = await GetAsync(uri.AbsoluteUri, ct);
+            if (page.ValueKind != JsonValueKind.Object || !page.TryGetProperty("value", out var values) || values.ValueKind != JsonValueKind.Array)
+                throw new OperationException("IncompleteInventory", endpoint);
             items.AddRange(values.EnumerateArray().Select(x => x.Clone()));
             next = Text(page, "@odata.nextLink") ?? Text(page, "odata.nextLink");
         }
         return items;
+    }
+
+    private static bool SamePagePath(Uri expected, Uri actual, bool sharePointRest)
+    {
+        if (expected.AbsolutePath.Equals(actual.AbsolutePath, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!sharePointRest) return false;
+
+        // SharePoint can percent-encode the quotes in a list selector on the next page.
+        // Decode each segment once for comparison so an escaped slash cannot change the route.
+        var left = expected.AbsolutePath.Split('/');
+        var right = actual.AbsolutePath.Split('/');
+        return left.Length == right.Length && left.Zip(right).All(pair => string.Equals(
+            Uri.UnescapeDataString(pair.First), Uri.UnescapeDataString(pair.Second), StringComparison.OrdinalIgnoreCase));
     }
     public async Task<IReadOnlyList<LibraryInfo>> GetLibrariesAsync(string siteUrl, IReadOnlyDictionary<string, string> mappings, CancellationToken ct)
     {

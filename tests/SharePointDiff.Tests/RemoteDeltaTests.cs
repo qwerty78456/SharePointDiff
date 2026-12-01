@@ -23,6 +23,8 @@ public sealed class RemoteDeltaTests
         public readonly List<string> Requests = [];
         public long Version;
         public bool ExtraColumn, MissingColumn, MissingMetadata, ExpireOnce, AlwaysExpire, BadParentOnce, EmptyPageOnce, MaliciousLink, ListUnavailable;
+        public Func<Uri, string>? MetadataNextLink;
+        public const string MetadataCursor = "?%24skiptoken=Paged%3dTRUE%26p_ID%3d1";
         public Server()
         {
             Items["root"] = JsonSerializer.SerializeToElement(new { id = "root", root = new { }, folder = new { } });
@@ -44,6 +46,11 @@ public sealed class RemoteDeltaTests
             webUrl = Fixture.Site + "/" + name
         });
         public void MetadataOnly(string revision) { Version++; Revisions["1"] = revision; listChanges["1"] = (Version, JsonSerializer.SerializeToElement(new { id = "1", eTag = "list-" + Version })); }
+        public void AddSecondFile()
+        {
+            Items["file2"] = File("file2", "two.bin", "root", "2");
+            Revisions["2"] = "B";
+        }
         public void PutFileInFolder()
         {
             Version++;
@@ -107,7 +114,21 @@ public sealed class RemoteDeltaTests
                 IEnumerable<string> ids = Revisions.Keys;
                 if (query.Contains("$filter=", StringComparison.Ordinal))
                     ids = query[(query.IndexOf("$filter=", StringComparison.Ordinal) + 8)..].Split(" or ").Select(x => x.Replace("Id eq ", "", StringComparison.Ordinal));
-                return Task.FromResult(Json(new { value = MissingMetadata ? Array.Empty<object>() : ids.Where(Revisions.ContainsKey).Select(Row).ToArray() }));
+                var rows = MissingMetadata ? [] : ids.Where(Revisions.ContainsKey).Order().Select(Row).ToArray();
+                if (MetadataNextLink != null)
+                {
+                    if (query.Contains("$skiptoken=", StringComparison.Ordinal))
+                    {
+                        Assert.Equal(MetadataCursor, uri.Query);
+                        return Task.FromResult(Json(new { value = rows.Skip(1).ToArray() }));
+                    }
+                    return Task.FromResult(Json(new Dictionary<string, object>
+                    {
+                        ["value"] = rows.Take(1).ToArray(),
+                        ["odata.nextLink"] = MetadataNextLink(uri)
+                    }));
+                }
+                return Task.FromResult(Json(new { value = rows }));
             }
             if (path.EndsWith("/lists(guid'list')", StringComparison.Ordinal)) return Task.FromResult(Json(new { ItemCount = Items.Count - 1 }));
             throw new InvalidOperationException("Unexpected test URL: " + uri);
@@ -116,6 +137,68 @@ public sealed class RemoteDeltaTests
     private static SharePointReader Reader(Tokens tokens, Server server) => new(tokens, new HttpClient(server, false), new HttpClient());
     private static Task<RemoteInventory> Scan(SharePointReader reader, Workspace workspace, bool all = false) =>
         reader.GetInventoryAsync(Fixture.Site, [Fixture.Library], null, default, new InventoryReadOptions(workspace.DataRoot, all));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SharePointRestMetadataPagingAcceptsEscapedQuotesAndKeepsCursor(bool relative)
+    {
+        using var f = new Fixture();
+        var workspace = new Workspace(Fixture.Site, f.Root);
+        using var server = new Server();
+        server.AddSecondFile();
+        server.MetadataNextLink = uri => (relative ? "" : uri.GetLeftPart(UriPartial.Authority)) +
+            uri.AbsolutePath.Replace("'", "%27", StringComparison.Ordinal) + Server.MetadataCursor;
+        using var reader = Reader(new(), server);
+
+        var inventory = await Scan(reader, workspace);
+
+        Assert.Empty(inventory.Issues);
+        Assert.Equal(["A", "B"], inventory.Files.OrderBy(file => file.Name)
+            .Select(file => file.Metadata.Fields.GetProperty("Revision").GetString()!).ToArray());
+        Assert.All(inventory.Files, file => Assert.True(file.Metadata.Complete));
+        Assert.Equal(2, server.MetadataCalls);
+        Assert.Single(inventory.Reads!);
+    }
+
+    [Theory]
+    [InlineData("https://other.sharepoint.com", "same HTTPS origin")]
+    [InlineData("http://contoso.sharepoint.com", "same HTTPS origin")]
+    [InlineData("https://contoso.sharepoint.com:444", "same HTTPS origin")]
+    [InlineData("https://user@contoso.sharepoint.com", "user information")]
+    [InlineData("/sites/other/_api/web/lists(guid%27list%27)/items", "different API path")]
+    [InlineData("/sites/review/_api/web/lists(guid%27another-list%27)/items", "different API path")]
+    [InlineData("/sites/review/_api/web/lists(guid%27list%27)%2Fitems", "different API path")]
+    [InlineData("/sites/review/_api/web/lists(guid%2527list%2527)/items", "different API path")]
+    [InlineData("repeat", "repeated")]
+    public async Task InvalidMetadataContinuationStopsBeforeSendingAuthenticatedRequest(string link, string reason)
+    {
+        using var f = new Fixture();
+        var workspace = new Workspace(Fixture.Site, f.Root);
+        using var server = new Server();
+        server.AddSecondFile();
+        server.MetadataNextLink = uri => link switch
+        {
+            "repeat" => uri.AbsoluteUri,
+            _ when link.EndsWith("/items", StringComparison.Ordinal) || link.EndsWith("%2Fitems", StringComparison.Ordinal)
+                => link + "?$skiptoken=private-cursor",
+            _ => link + uri.AbsolutePath + "?$skiptoken=private-cursor"
+        };
+        using var reader = Reader(new(), server);
+
+        var inventory = await Scan(reader, workspace);
+
+        var issue = Assert.Single(inventory.Issues);
+        Assert.Equal("InvalidPagingLink", issue.Code);
+        Assert.Equal(Fixture.Library.Title, issue.Path);
+        Assert.Contains("lists(guid'list')/items", issue.Detail);
+        Assert.Contains(reason, issue.Detail);
+        Assert.DoesNotContain("private-cursor", issue.Detail);
+        Assert.Equal(1, server.MetadataCalls);
+        Assert.DoesNotContain(server.Requests, r => r.Contains("private-cursor", StringComparison.Ordinal));
+        Assert.Empty(inventory.Files);
+        Assert.Empty(inventory.Folders);
+    }
 
     [Fact]
     public async Task UnchangedDeltaAcrossReaderInstancesDoesNotFetchMetadataOrRewriteLargeSnapshot()

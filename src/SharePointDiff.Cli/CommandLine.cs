@@ -540,6 +540,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         "LocalReadFailed" => "A local file or directory could not be read.",
         "StaleInstallTemp" => "A temporary installation file from an earlier operation requires review.",
         "IncompleteInventory" or "UnscannedLibrary" => "This library could not be fully inventoried.",
+        "InvalidPagingLink" => "The API returned an invalid link to the next page. See the scan report for the endpoint and reason.",
         "TokenCacheUnavailable" => "The Windows account could not use the protected sign-in cache.",
         "DiskFull" => "There is not enough disk space for staging and backup.",
         "CommitPathConflict" => "The destination changed during replacement. Check the preserved copy and backup.",

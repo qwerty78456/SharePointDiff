@@ -444,4 +444,5 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="ErrorPlanWorkspaceIdentityUnavailable" xml:space="preserve"><value>Windows không xác minh được thư mục đối chiếu.</value></data>
   <data name="ErrorSettingsBusy" xml:space="preserve"><value>Một chương trình khác đang lưu cấu hình. Hãy thử lại sau ít giây.</value></data>
   <data name="ErrorSignInAccountChanged" xml:space="preserve"><value>Microsoft Graph và SharePoint đang dùng hai tài khoản khác nhau. Hãy đăng nhập cả hai bằng cùng một tài khoản.</value></data>
+  <data name="ErrorInvalidPagingLink" xml:space="preserve"><value>API trả về liên kết sang trang tiếp theo không hợp lệ. Mở Chi tiết để xem địa chỉ đang đọc và lý do dừng.</value></data>
 </root>

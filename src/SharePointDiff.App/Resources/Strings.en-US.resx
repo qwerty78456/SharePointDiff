@@ -444,4 +444,5 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="ErrorPlanWorkspaceIdentityUnavailable" xml:space="preserve"><value>Windows could not verify the mirror folder identity.</value></data>
   <data name="ErrorSettingsBusy" xml:space="preserve"><value>Another process is saving settings. Try again in a moment.</value></data>
   <data name="ErrorSignInAccountChanged" xml:space="preserve"><value>Microsoft Graph and SharePoint were signed in with different accounts. Sign in to both with the same account.</value></data>
+  <data name="ErrorInvalidPagingLink" xml:space="preserve"><value>The API returned an invalid link to the next page. Open Details for the endpoint and the reason.</value></data>
 </root>
