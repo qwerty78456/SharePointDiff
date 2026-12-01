@@ -80,6 +80,9 @@ public sealed class FakeRemote : IRemoteReader
         string[] folders = Issues.Count == 0 ? libs.Where(l => !IssuesByLibrary.ContainsKey(l.Title)).Select(l => l.LocalFolder).ToArray() : [];
         return Task.FromResult(new RemoteInventory(files, folders, issues));
     }
+    public Task<RemoteFile?> ReadFileAsync(string site, LibraryInfo library, string path, CancellationToken ct) =>
+        Task.FromResult(Files.Values.SingleOrDefault(file => file.LibraryId == library.Id && SafePaths.Key(file.RelativePath) == SafePaths.Key(path)));
+
     public async Task<RemoteFile> RefreshAsync(RemoteFile f, CancellationToken ct)
     {
         RefreshCalls++; ct.ThrowIfCancellationRequested(); OnRefresh?.Invoke(f);

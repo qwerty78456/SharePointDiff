@@ -65,6 +65,125 @@ public sealed class DownloadResilienceTests
         return await run;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WrongContentLengthFailsBeforeReadingEitherDownloadResponse(bool direct)
+    {
+        using var f = new Fixture();
+        var file = Fixture.Remote("Docs/slides.pptx", Data) with { Size = 112898696 };
+        var reply = new RecordingHandler((_, _, _) =>
+        {
+            var body = new StreamContent(new ScriptedStream([], ScriptedStream.Throw(new InvalidOperationException("Read the body"))));
+            body.Headers.ContentLength = 112904447;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = body });
+        });
+        var api = direct ? reply : Api();
+        var content = direct ? Api() : reply;
+        using var reader = Reader(api, content, TimeProvider.System);
+        var failure = await Assert.ThrowsAsync<OperationException>(() => reader.DownloadAsync(file, Path.Combine(f.Root, "a.partial"), null, default));
+        Assert.Equal("DownloadSizeMismatch", failure.Code);
+        Assert.Equal((112898696L, 112904447L, 0L), (failure.Diagnostic!.ExpectedBytes, failure.Diagnostic.ObservedBytes, failure.Diagnostic.BytesRead));
+        Assert.Single(reply.Requests);
+        Assert.Equal(1, failure.Data["Attempts"]);
+    }
+
+    [Theory]
+    [InlineData(19, 19, false)]
+    [InlineData(27, 21, true)]
+    public async Task UnknownLengthIsCheckedWithAtMostOneExtraByte(int bodySize, int expectedRead, bool minimum)
+    {
+        using var f = new Fixture();
+        var content = new RecordingHandler((_, _, _) => Task.FromResult(Body(Data, 0, new ScriptedStream(new byte[bodySize]))));
+        using var reader = Reader(Api(), content, TimeProvider.System);
+        string partial = Path.Combine(f.Root, "a.partial");
+        var failure = await Assert.ThrowsAsync<OperationException>(() => reader.DownloadAsync(Fixture.Remote("Docs/a", Data), partial, null, default));
+        Assert.Equal("DownloadSizeMismatch", failure.Code);
+        Assert.Equal((expectedRead, minimum), ((int)failure.Diagnostic!.BytesRead!.Value, failure.Diagnostic.ObservedIsMinimum));
+        Assert.Single(content.Requests);
+        Assert.False(File.Exists(partial + ".json"));
+    }
+
+    [Fact]
+    public async Task WrongRangeTotalLeavesExistingPrefixAndDoesNotReadTheBody()
+    {
+        using var f = new Fixture();
+        var file = Fixture.Remote("Docs/a", Data);
+        string partial = Path.Combine(f.Root, "a.partial");
+        await File.WriteAllBytesAsync(partial, Data[..4]);
+        await JsonFiles.WriteAsync(partial + ".json", new { file.Size, file.ETag, file.QuickXorHash, file.LibraryId });
+        var content = new RecordingHandler((req, _, _) => Task.FromResult(
+            Body(new byte[21], From(req), new ScriptedStream([], ScriptedStream.Throw(new InvalidOperationException("Read the body"))))));
+        using var reader = Reader(Api(), content, TimeProvider.System);
+        var failure = await Assert.ThrowsAsync<OperationException>(() => reader.DownloadAsync(file, partial, null, default));
+        Assert.Equal("DownloadSizeMismatch", failure.Code);
+        Assert.Equal(21, failure.Diagnostic!.RangeTotal);
+        Assert.Equal(0, failure.Diagnostic.BytesRead);
+        Assert.Equal(Data[..4], await File.ReadAllBytesAsync(partial));
+        Assert.Single(content.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RangeIgnoredChecksFullSizeBeforeResettingThePrefix(bool valid)
+    {
+        using var f = new Fixture();
+        var file = Fixture.Remote("Docs/a", Data);
+        string partial = Path.Combine(f.Root, "a.partial");
+        await File.WriteAllBytesAsync(partial, Data[..4]);
+        await JsonFiles.WriteAsync(partial + ".json", new { file.Size, file.ETag, file.QuickXorHash, file.LibraryId });
+        var content = new RecordingHandler((_, _, _) => Task.FromResult(Body(valid ? Data : [.. Data, 42], 0)));
+        using var reader = Reader(Api(), content, TimeProvider.System);
+        if (valid)
+        {
+            var download = await reader.DownloadAsync(file, partial, null, default);
+            Assert.Equal(Data.Length, download.NetworkBytes);
+            Assert.Equal(Data, await File.ReadAllBytesAsync(partial));
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<OperationException>(() => reader.DownloadAsync(file, partial, null, default));
+            Assert.Equal("DownloadSizeMismatch", failure.Code);
+            Assert.Equal(0, failure.Diagnostic!.BytesRead);
+            Assert.Equal(Data[..4], await File.ReadAllBytesAsync(partial));
+        }
+        Assert.Equal(4, From(Assert.Single(content.Requests)));
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(21)]
+    public async Task CompletedPrefixOnlyAcceptsAnAgreeing416(int total)
+    {
+        using var f = new Fixture();
+        var file = Fixture.Remote("Docs/a", Data);
+        string partial = Path.Combine(f.Root, "a.partial");
+        await File.WriteAllBytesAsync(partial, Data);
+        await JsonFiles.WriteAsync(partial + ".json", new { file.Size, file.ETag, file.QuickXorHash, file.LibraryId });
+        var content = new RecordingHandler((_, _, _) =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable);
+            response.Content.Headers.ContentRange = new ContentRangeHeaderValue(total);
+            return Task.FromResult(response);
+        });
+        using var reader = Reader(Api(), content, TimeProvider.System);
+        if (total == file.Size)
+        {
+            var download = await reader.DownloadAsync(file, partial, null, default);
+            Assert.Equal(file.QuickXorHash, download.Hashes!.QuickXorHash);
+            Assert.Equal(0, download.NetworkBytes);
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<OperationException>(() => reader.DownloadAsync(file, partial, null, default));
+            Assert.Equal("DownloadSizeMismatch", failure.Code);
+            Assert.Equal(416, failure.Diagnostic!.HttpStatus);
+            Assert.Equal(0, failure.Diagnostic.BytesRead);
+        }
+        Assert.Equal(20, From(Assert.Single(content.Requests)));
+    }
+
     [Fact]
     public async Task StalledBodyResumesWithRangeAndFreshDownloadUrl()
     {
@@ -220,6 +339,12 @@ internal sealed class FakeSharePoint
         if (path.Contains("/items(")) { int id = int.Parse(path[(path.LastIndexOf('(') + 1)..path.LastIndexOf(')')]); return Json(Metadata(Files.Keys.ElementAt(id - 1))); }
         if (path == "/v1.0/drives/drive/root/delta")
             return Json(new Dictionary<string, object> { ["value"] = new object[] { new { id = "root", name = "root", root = new { }, folder = new { } } }.Concat(Files.Keys.Select(Item)).ToArray(), ["@odata.deltaLink"] = "https://graph.microsoft.com/v1.0/done" });
+        const string byPath = "/v1.0/drives/drive/root:/";
+        if (path.StartsWith(byPath, StringComparison.Ordinal))
+        {
+            var name = path[byPath.Length..];
+            return Files.ContainsKey(name) ? Json(Item(name)) : new(HttpStatusCode.NotFound);
+        }
         if (path.StartsWith("/v1.0/drives/drive/items/") && path.EndsWith("/content"))
             return new(HttpStatusCode.Found) { Headers = { Location = new Uri("https://download.example.test/" + path.Split('/')[^2] + "?n=" + Guid.NewGuid().ToString("N")) } };
         if (path.StartsWith("/v1.0/drives/drive/items/")) return Json(Item(path["/v1.0/drives/drive/items/".Length..][3..]));
@@ -245,6 +370,57 @@ public sealed class OfflineEndToEndTests
         await LibrarySelectionStore.WriteAsync(new Workspace(Fixture.Site, f.Root), new(["list"], ["list"], DateTimeOffset.Now), default);
         return new SharePointReader(new Tokens(), new HttpClient(sp.Api), new HttpClient(sp.Content)) { Time = time ?? TimeProvider.System };
     }
+    [Fact]
+    public async Task TargetedComparisonRefreshesOneFileAndEscapesItsName()
+    {
+        using var f = new Fixture();
+        var sp = new FakeSharePoint();
+        const string name = "Tệp #100%.docx";
+        sp.Put(name, [3, 4], revision: "C");
+        sp.Put("another.docx", [90]);
+        using var reader = await PrepareAsync(f, sp);
+        var library = Fixture.Library with { Id = "list", DriveId = "drive" };
+        var scan = await new DiffService(reader).CompareFilesAsync(Fixture.Site, f.Root, [library], [$"Docs/{name}"], default, report: false);
+        var file = Assert.Single(scan.Entries);
+        Assert.Equal(DiffStatus.MissingLocal, file.Status);
+        Assert.Equal("C", file.Remote!.Metadata.Fields.GetProperty("Revision").GetString());
+        Assert.True(scan.IsPartial);
+        Assert.Empty(sp.Content.Requests);
+        Assert.DoesNotContain(sp.Api.Requests, request => request.RequestUri!.AbsolutePath.EndsWith("/delta") ||
+            request.RequestUri.AbsolutePath.EndsWith("/items"));
+        var byPath = Assert.Single(sp.Api.Requests, request => request.RequestUri!.AbsolutePath.Contains("root:/"));
+        Assert.Contains("%23100%25.docx", byPath.RequestUri!.AbsolutePath);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OversizedResponseRechecksOnlyItsSourceAndPreservesTheDestination(bool sourceChanges)
+    {
+        using var f = new Fixture();
+        var sp = new FakeSharePoint();
+        sp.Put("slides.pptx", [2, 3]);
+        var local = await f.LocalAsync("Docs/slides.pptx", [1, 1]);
+        using var reader = await PrepareAsync(f, sp);
+        var scan = (await new DiffService(reader).CheckAsync(Fixture.Site, f.Root, null, default)).Scan;
+        sp.OnContent = (_, _, _) =>
+        {
+            if (sourceChanges) sp.Put("slides.pptx", [2, 3], "e2");
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent([2, 3, 4]) };
+        };
+        int start = sp.Api.Requests.Count;
+        var applied = await new SyncEngine(reader).ApplyAsync(scan, DiffService.SyncAll(scan.Entries), null, default);
+        var error = Assert.Single(applied.Results);
+        Assert.Equal(sourceChanges ? "RemoteChanged" : "DownloadSizeMismatch", error.Error);
+        Assert.Equal(0, error.BytesDownloaded);
+        Assert.Equal((2L, 3L), (error.Diagnostic!.ExpectedBytes, error.Diagnostic.ObservedBytes));
+        if (sourceChanges) Assert.Contains(error.Diagnostic.Changes!, change => change.Field == "ETag");
+        Assert.Single(sp.Content.Requests);
+        Assert.Equal(2, sp.Api.Requests.Skip(start).Count(request => request.RequestUri!.AbsolutePath.EndsWith("/items/id-slides.pptx")));
+        Assert.Equal(new byte[] { 1, 1 }, await File.ReadAllBytesAsync(local.FullPath));
+        Assert.Null(error.BackupPath);
+    }
+
     [Fact]
     public async Task CheckThenSyncAllInstallsAndIssuesOnlyGets()
     {

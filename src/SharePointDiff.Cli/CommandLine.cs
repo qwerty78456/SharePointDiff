@@ -184,7 +184,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         if (libraries.Length == 0 && saved != null)
         {
             if (!args.Json)
-                foreach (var issue in issues) Line(diagnostics, $"Compare: {issue.Path} [{issue.Code}: {Explain(issue.Code)}]");
+                foreach (var issue in issues) Line(diagnostics, $"Compare: {issue.Path} [{issue.Code}: {Explain(issue.Code)}]{DescribeDiagnostic(issue.Diagnostic)}");
             return new(4, new { issues, skipped = saved.Items.Select(item => new { path = item.Path, code = "PlanLibraryChanged" }) },
                 "No approved libraries are available. No files applied.");
         }
@@ -192,8 +192,10 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         stage = "Compare";
         target = root;
         var progress = new TerminalProgress(diagnostics);
-        var scan = await service.ScanAsync(site, root, libraries, progress, ct,
-            options: new(args.Has("--rehash-all"), args.Has("--full-remote")));
+        var scan = requestedFiles != null && !args.Has("--full-remote")
+            ? await service.CompareFilesAsync(site, root, libraries, requestedFiles.Values, ct)
+            : await service.ScanAsync(site, root, libraries, progress, ct,
+                options: new(args.Has("--rehash-all"), args.Has("--full-remote")));
         reportDirectory = scan.ReportDirectory;
         issues.AddRange(scan.Issues);
         var entries = saved == null ? FilterEntries(scan.Entries, requestedFiles) : scan.Entries;
@@ -211,7 +213,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
                 ReplaceMode.Ask or ReplaceMode.Selected => OverwriteMode.Selected,
                 _ => OverwriteMode.KeepLocal
             };
-            plan = DiffService.Estimate(DiffService.Plan(entries, selected, mode).Items.Select(w => w with { RequireVersion = true }).ToArray());
+            plan = DiffService.Plan(entries, selected, mode);
         }
         else
         {
@@ -222,9 +224,9 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
             {
                 ct.ThrowIfCancellationRequested();
                 var entry = byPath.GetValueOrDefault(SafePaths.Key(item.Path));
-                if (item.Recheck(entry) is { } reason)
-                    skipped.Add(new(reason, item.Path, "Review this file again before applying it."));
-                else work.Add(new(entry!, item.Replace, RequireVersion: true));
+                if (item.Recheck(entry, out var detail) is { } reason)
+                    skipped.Add(new(reason, item.Path, "Review this file again before applying it.", detail));
+                else work.Add(new(entry!, item.Replace));
             }
             plan = DiffService.Estimate(work);
             entries = saved.Items.Select(item => byPath.GetValueOrDefault(SafePaths.Key(item.Path))).OfType<DiffEntry>().ToArray();
@@ -236,7 +238,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         {
             foreach (var entry in entries.Where(e => e.Status != DiffStatus.Match)) Line(output, DescribeEntry(entry));
             foreach (var issue in issues.Concat(skipped))
-                Line(diagnostics, $"Compare: {issue.Path} [{issue.Code}: {Explain(issue.Code)}]");
+                Line(diagnostics, $"Compare: {issue.Path} [{issue.Code}: {Explain(issue.Code)}]{DescribeDiagnostic(issue.Diagnostic)}");
             Line(output, estimate);
             Line(output, $"Compare report: {reportDirectory}");
         }
@@ -268,7 +270,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
             {
                 foreach (var transfer in applied.Results)
                     Line(transfer.Error == null ? output : diagnostics,
-                        $"{transfer.Status}: {transfer.Path}" + (transfer.Error == null ? "" : $" [{transfer.Error}: {Explain(transfer.Error)}]") +
+                        $"{transfer.Status}: {transfer.Path}" + (transfer.Error == null ? "" : $" [{transfer.Error}: {Explain(transfer.Error)}]{DescribeDiagnostic(transfer.Diagnostic)}") +
                         (transfer.BackupPath == null ? "" : $" | Backup: {transfer.BackupPath}") +
                         (transfer.PreservedPath == null ? "" : $" | Preserved: {transfer.PreservedPath}"));
                 if (applied.StopReason is { } reason) Line(diagnostics, $"Apply stopped: {Explain(reason)} [{reason}]");
@@ -285,9 +287,23 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
             : applied?.StopReason is { } stop ? ExitFor(stop)
             : scanCode != 0 || skipped.Count > 0 || applied?.Results.Any(r => r.Status != "Verified") == true ? 4 : 0;
         var transfers = applied?.Results.Select(r => new { r.Path, r.Status, r.BackupPath, r.PreservedPath, r.OldSha256,
-            r.NewSha256, r.SharePointHash, r.BytesDownloaded, r.Error, r.Attempts, r.Stalls }).ToArray();
+            r.NewSha256, r.SharePointHash, r.BytesDownloaded, r.Error, r.Attempts, r.Stalls, r.Diagnostic }).ToArray();
         return new(status, new { scan = projection, skipped, transfers, stopReason = applied?.StopReason, statistics = applied?.Statistics },
             applied == null ? "No files applied." : $"Downloaded content: {applied.Results.Sum(r => r.BytesDownloaded)} bytes");
+    }
+
+    private static string DescribeDiagnostic(TransferDiagnostic? diagnostic)
+    {
+        if (diagnostic == null) return "";
+        var fields = new List<string> { $"Stage {diagnostic.Stage}" };
+        if (diagnostic.HttpStatus is int status) fields.Add($"HTTP {status}");
+        if (diagnostic.ExpectedBytes is long expected && diagnostic.ObservedBytes is long observed && expected != observed)
+            fields.Add($"Expected {expected} bytes, observed {(diagnostic.ObservedIsMinimum ? "at least " : "")}{observed} bytes");
+        if (diagnostic.Changes != null)
+            foreach (var change in diagnostic.Changes)
+                fields.Add($"{change.Field}: {change.Before ?? "(missing)"} -> {change.After ?? "(missing)"}");
+        if (diagnostic.RecheckError != null) fields.Add($"Source recheck failed ({diagnostic.RecheckError})");
+        return " | " + string.Join(" | ", fields);
     }
 
     private static object ProjectScan(ScanResult scan, IReadOnlyList<DiffEntry> entries, SyncPlan plan, List<OperationIssue> issues, string? savedPlan)
@@ -296,11 +312,11 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         return new
         {
             site = scan.SiteUrl, root = scan.LocalRoot, scan.ScannedAt, scan.ReportDirectory, scan.Libraries, scan.RemoteReads,
-            scan.Statistics, savedPlan,
+            scan.Statistics, scan.IsPartial, savedPlan,
             counts = Enum.GetValues<DiffStatus>().ToDictionary(s => s.ToString(), s => counting.GetValueOrDefault(s)),
             estimate = new { plan.Missing, plan.Replacements, plan.Reused, plan.NetworkBytes, plan.BackupBytes },
             selected = plan.Items.Select(w => new { path = w.Entry.RelativePath, w.Replace }),
-            issues = issues.Select(i => new { i.Code, i.Path }),
+            issues = issues.Select(i => new { i.Code, i.Path, i.Diagnostic }),
             entries = entries.Select(e => new
             {
                 path = e.RelativePath, e.Status, issue = e.Issue?.Code,
@@ -544,7 +560,9 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         "TokenCacheUnavailable" => "The Windows account could not use the protected sign-in cache.",
         "DiskFull" => "There is not enough disk space for staging and backup.",
         "CommitPathConflict" => "The destination changed during replacement. Check the preserved copy and backup.",
-        "HashMismatch" => "The bytes did not match the expected file hash.",
+        "HashMismatch" => "The file hash differs from the expected hash.",
+        "DownloadSizeMismatch" => "The downloaded representation differs in size from the SharePoint file.",
+        "FileRecheckFailed" or "FileRecheckUnavailable" => "Could not check this file. See the report.",
         "LinkBlocked" or "OutsideRoot" or "PathCollision" => "The path cannot be used safely in this mirror.",
         "IOException" or "FileIoError" or "UnauthorizedAccessException" => "A file could not be read or written. Check the log for the system error.",
         _ => "The operation could not complete. Check the diagnostic log or report."

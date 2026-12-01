@@ -36,7 +36,7 @@ public sealed class FileRow(DiffEntry entry, LocalizationService l, Func<Overwri
             var e = Entry; var r = e.Remote;
             return string.Join(Environment.NewLine, new[]{e.RelativePath,"",l["LocalHash"]+": "+(e.Local?.Hashes.QuickXorHash??"—"),
                 l["RemoteHash"]+": "+(r?.QuickXorHash??"—"),l["Sha256"]+": "+(e.Local?.Hashes.Sha256??"—"),
-                l["ReuseSource"]+": "+(e.ReusePath??"—"),e.Issue==null?"":l["Error"+e.Issue.Code]+": "+e.Issue.Detail,"",
+                l["ReuseSource"]+": "+(e.ReusePath??"—"),e.Issue == null ? "" : TransferMessages.Format(l, e.Issue.Code, e.Issue.Diagnostic) + Environment.NewLine + e.Issue.Detail,"",
                 l["Metadata"]+":",r==null?"—":JsonSerializer.Serialize(r.Metadata,JsonFiles.Options)});
         }
     }
@@ -86,6 +86,8 @@ public sealed class MainViewModel : Observable, IDisposable
         ConnectCommand = new(() => RunAsync(ConnectAsync), () => !Busy && !Demo);
         ForgetSignInCommand = new(() => RunAsync(ForgetSignInAsync), () => !Busy && !Demo && ProfileIndex >= 0 && ProfileIndex < Profiles.Count);
         ScanCommand = new(() => RunAsync(ScanAsync), () => !Busy && connected && Libraries.Any(x => x.Selected));
+        RecheckFileCommand = new(() => RunAsync(RecheckFileAsync), () => !Busy && !Demo && reader != null &&
+            scan != null && SelectedRow?.Entry is { Status: DiffStatus.Error, Remote: not null });
         ApplyCommand = new(() => RunAsync(ApplyAsync), () => !Busy && !Demo && scan != null && CurrentPlan.Items.Count > 0);
         CancelCommand = new(() => { cancellation?.Cancel(); if (!Busy && idle != null) _ = idle.PauseAsync(user: true); }, () => Busy || idle?.Active == true);
         BrowseCommand = new(Browse, () => !Busy);
@@ -129,9 +131,10 @@ public sealed class MainViewModel : Observable, IDisposable
     public string Client { get => client; set => Set(ref client, value); }
     public int ModeIndex { get => modeIndex; set { if (Set(ref modeIndex, value)) { foreach (var r in Rows) r.RefreshText(); RefreshPlan(); } } }
     public int StatusFilterIndex { get => statusFilterIndex; set { if (Set(ref statusFilterIndex, value)) FilesView.Refresh(); } }
-    public FileRow? SelectedRow { get => selectedRow; set { Set(ref selectedRow, value); Raise(nameof(Details)); Raise(nameof(SelectedPath)); Raise(nameof(MetadataItems)); } }
+    public FileRow? SelectedRow { get => selectedRow; set { Set(ref selectedRow, value); Raise(nameof(Details)); Raise(nameof(SelectedPath)); Raise(nameof(MetadataItems)); Raise(nameof(SelectedFileError)); RecheckFileCommand?.Update(); } }
     public string Details => SelectedRow?.Details ?? L["DetailsHint"];
     public string SelectedPath => SelectedRow?.Path ?? L["DetailsHint"];
+    public string SelectedFileError => SelectedRow?.Entry.Issue is { } issue ? TransferMessages.Format(L, issue.Code, issue.Diagnostic) : "";
     public IReadOnlyList<MetadataDisplay> MetadataItems
     {
         get
@@ -177,6 +180,7 @@ public sealed class MainViewModel : Observable, IDisposable
     public AsyncCommand ForgetSignInCommand { get; }
     public AsyncCommand ScanCommand { get; }
     public AsyncCommand ApplyCommand { get; }
+    public AsyncCommand RecheckFileCommand { get; }
     public RelayCommand CancelCommand { get; }
     public RelayCommand BrowseCommand { get; }
     public RelayCommand AddProfileCommand { get; }
@@ -309,6 +313,38 @@ public sealed class MainViewModel : Observable, IDisposable
         WorkspaceChanged?.Invoke();
         SetStatus("ScanComplete", Rows.Count, Rows.Count); RefreshPlan(); RefreshStartup();
     }
+    private async Task RecheckFileAsync(CancellationToken ct)
+    {
+        if (reader == null || scan?.Libraries is not { } libraries || SelectedRow is not { } row) return;
+        var currentScan = scan;
+        var service = new DiffService(reader);
+        SetStatus("RecheckingFile");
+        var result = await Task.Run(() => service.CompareFilesAsync(currentScan.SiteUrl, currentScan.LocalRoot,
+            libraries, [row.Path], ct), ct);
+        var entry = result.Entries.SingleOrDefault();
+        if (entry == null || entry.Status is DiffStatus.Error or DiffStatus.LocalOnly)
+        {
+            var issue = entry?.Issue ?? new OperationIssue("RemoteMissing", row.Path);
+            entry = FailedEntry(row.Entry, issue);
+            SetLocalizedError(() => TransferMessages.Format(L, issue.Code, issue.Diagnostic) + Environment.NewLine + issue.Path);
+            ErrorDetail = issue.Detail ?? "";
+        }
+
+        int index = Rows.IndexOf(row);
+        if (index < 0 || scan != currentScan) return;
+        ModeIndex = (int)OverwriteMode.KeepLocal;
+        var replacement = new FileRow(entry, L, () => (OverwriteMode)ModeIndex, RefreshPlan) { Selected = false };
+        Rows[index] = replacement;
+        SelectedRow = replacement;
+        scan = currentScan with { Entries = Rows.Select(x => x.Entry).ToArray(), IsPartial = true };
+        reportDirectory = result.ReportDirectory ?? reportDirectory;
+        SetStatus(entry.Status == DiffStatus.Error ? "Failed" : "FileRechecked");
+        RefreshPlan();
+    }
+
+    private static DiffEntry FailedEntry(DiffEntry entry, OperationIssue issue) =>
+        new() { RelativePath = entry.RelativePath, Local = entry.Local, Remote = entry.Remote, Status = DiffStatus.Error, Issue = issue };
+
     private async Task ApplyAsync(CancellationToken ct)
     {
         if (reader == null || scan == null) return;
@@ -340,7 +376,20 @@ public sealed class MainViewModel : Observable, IDisposable
         var failed = result.Results.Where(x => x.Status == "Error").ToArray();
         if (failed.Length > 0)
         {
-            SetLocalizedError(() => string.Join(Environment.NewLine, failed.Take(30).Select(x => L["Error" + (x.Error ?? "TransferFailed")] + ": " + x.Path)));
+            var failuresByPath = failed.ToDictionary(x => SafePaths.Key(x.Path));
+            for (int i = 0; i < Rows.Count; i++)
+            {
+                var row = Rows[i];
+                if (!failuresByPath.TryGetValue(SafePaths.Key(row.Path), out var failure)) continue;
+                bool wasSelected = SelectedRow == row;
+                var issue = new OperationIssue(failure.Error ?? "TransferFailed", failure.Path, Diagnostic: failure.Diagnostic);
+                var failedRow = new FileRow(FailedEntry(row.Entry, issue), L, () => (OverwriteMode)ModeIndex, RefreshPlan);
+                Rows[i] = failedRow;
+                if (wasSelected) SelectedRow = failedRow;
+            }
+            FilesView.Refresh();
+            SetLocalizedError(() => string.Join(Environment.NewLine, failed.Take(30)
+                .Select(x => x.Path + Environment.NewLine + TransferMessages.Format(L, x.Error ?? "TransferFailed", x.Diagnostic))));
             string errors = Path.Combine(reportDirectory, "errors");
             ErrorDetail = Directory.Exists(errors) ? string.Join(Environment.NewLine, Directory.GetFiles(errors, "*.json").Select(File.ReadAllText)) : Error;
         }
@@ -389,7 +438,7 @@ public sealed class MainViewModel : Observable, IDisposable
         ErrorDetail = ErrorDetails.Format(ex, action, path, log);
     }
     private void SetStatus(string code, int done = 0, int count = 0) { statusCode = code; completed = done; total = count; Raise(nameof(StatusText)); Raise(nameof(ProgressPercent)); Raise(nameof(Indeterminate)); }
-    private void RefreshPlan() { if (bulkSelecting) return; Raise(nameof(Estimate)); Raise(nameof(Summary)); Raise(nameof(SummaryStats)); Raise(nameof(HashSummary)); Raise(nameof(RemoteReadSummary)); Raise(nameof(IoSummary)); Raise(nameof(Details)); Raise(nameof(SelectedPath)); Raise(nameof(MetadataItems)); Raise(nameof(IdleInfo)); UpdateCommands(); }
+    private void RefreshPlan() { if (bulkSelecting) return; Raise(nameof(Estimate)); Raise(nameof(Summary)); Raise(nameof(SummaryStats)); Raise(nameof(HashSummary)); Raise(nameof(RemoteReadSummary)); Raise(nameof(IoSummary)); Raise(nameof(Details)); Raise(nameof(SelectedPath)); Raise(nameof(MetadataItems)); Raise(nameof(SelectedFileError)); Raise(nameof(IdleInfo)); UpdateCommands(); }
     private void RefreshLanguage() { foreach (var r in Rows) r.RefreshText(); FilesView.Refresh(); Raise(nameof(StatusText)); Raise(nameof(Error)); RefreshPlan(); RefreshStartup(); }
     // ---- Check at Windows sign-in -------------------------------------------------------------
     public RelayCommand UseThisCopyCommand { get; }
@@ -450,7 +499,7 @@ public sealed class MainViewModel : Observable, IDisposable
         Raise(nameof(StartWithWindows)); Raise(nameof(CanStartWithWindows)); Raise(nameof(CanToggleStartWithWindows)); Raise(nameof(StartupHint)); Raise(nameof(StartupWarning)); UseThisCopyCommand?.Update();
     }
     private void SelectVisible(bool selected) { bulkSelecting = true; try { foreach (FileRow row in FilesView.Cast<FileRow>().Where(x => x.CanSelect)) row.Selected = selected; } finally { bulkSelecting = false; RefreshPlan(); } }
-    private void UpdateCommands() { UseThisCopyCommand?.Update(); ConnectCommand?.Update(); ForgetSignInCommand?.Update(); ScanCommand?.Update(); ApplyCommand?.Update(); CancelCommand?.Update(); BrowseCommand?.Update(); AddProfileCommand?.Update(); SaveProfileCommand?.Update(); SelectVisibleCommand?.Update(); ClearVisibleCommand?.Update(); OpenReportsCommand?.Update(); }
+    private void UpdateCommands() { UseThisCopyCommand?.Update(); ConnectCommand?.Update(); ForgetSignInCommand?.Update(); ScanCommand?.Update(); ApplyCommand?.Update(); RecheckFileCommand?.Update(); CancelCommand?.Update(); BrowseCommand?.Update(); AddProfileCommand?.Update(); SaveProfileCommand?.Update(); SelectVisibleCommand?.Update(); ClearVisibleCommand?.Update(); OpenReportsCommand?.Update(); }
     private async void Persist(Action<UserSettings> edit)
     {
         if (Demo) return;

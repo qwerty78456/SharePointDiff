@@ -78,10 +78,7 @@ public sealed partial class DiffService(IRemoteReader remote)
                 (SafePaths.Key(i.Path) == k || k.StartsWith(SafePaths.Key(i.Path).TrimEnd('/') + "/", StringComparison.Ordinal)));
             problem ??= readError;
             if (!file.Metadata.Complete) problem ??= new("MetadataIncomplete", file.RelativePath, file.Metadata.Error);
-            var status = problem != null ? DiffStatus.Error : a == null ? DiffStatus.MissingLocal :
-                a.Hashes.Size != file.Size ? DiffStatus.DifferentSize :
-                string.IsNullOrEmpty(file.QuickXorHash) ? DiffStatus.Unverified :
-                a.Hashes.QuickXorHash == file.QuickXorHash ? DiffStatus.Match : DiffStatus.DifferentHash;
+            var status = ClassifyFile(a, file, problem);
             string? reuse = null;
             string? reuseSha = null;
             if (status is DiffStatus.MissingLocal or DiffStatus.DifferentHash or DiffStatus.DifferentSize && file.QuickXorHash is { Length: > 0 })
@@ -126,6 +123,71 @@ public sealed partial class DiffService(IRemoteReader remote)
         await JsonFiles.WriteAsync(Path.Combine(workspace.DataRoot, "last-scan-io.json"), measurements.Snapshot(), ct);
         return result with { Statistics = measurements.Snapshot() };
     }
+    private static DiffStatus ClassifyFile(LocalFile? local, RemoteFile? file, OperationIssue? issue) =>
+        issue != null ? DiffStatus.Error : file == null ? DiffStatus.LocalOnly : local == null ? DiffStatus.MissingLocal :
+        string.IsNullOrEmpty(file.QuickXorHash) ? DiffStatus.Unverified :
+        local.Hashes.Size != file.Size ? DiffStatus.DifferentSize :
+        local.Hashes.QuickXorHash == file.QuickXorHash ? DiffStatus.Match : DiffStatus.DifferentHash;
+
+    public async Task<ScanResult> CompareFilesAsync(string site, string root, IReadOnlyList<LibraryInfo> libraries,
+        IEnumerable<string> paths, CancellationToken ct, bool report = true)
+    {
+        site = NormalizeSite(site);
+        root = Path.GetFullPath(root);
+        using var metrics = IoMetrics.Begin("CompareFiles");
+        var workspace = new Workspace(site, root);
+        using var gate = WorkspaceLock.Acquire(workspace);
+        using var schemaScope = SchemaStorage.Begin(workspace);
+        var indexedLibraries = libraries.ToDictionary(x => SafePaths.Key(x.LocalFolder));
+        var entries = new List<DiffEntry>();
+
+        foreach (string requested in paths.DistinctBy(SafePaths.Key))
+        {
+            ct.ThrowIfCancellationRequested();
+            var parts = SafePaths.Parts(requested);
+            indexedLibraries.TryGetValue(SafePaths.Key(parts[0]), out var library);
+            if (parts.Length > 1 && library == null) continue;
+            string relative = string.Join("/", parts);
+            RemoteFile? file = null;
+            LocalFile? local = null;
+            OperationIssue? issue = null;
+            try
+            {
+                if (parts.Length > 1 && library != null) file = await remote.ReadFileAsync(site, library, relative, ct);
+                relative = file?.RelativePath ?? relative;
+                if (SafePaths.Key(relative) != SafePaths.Key(requested)) throw new OperationException("RemoteChanged", requested);
+                string destination = SafePaths.Resolve(root, relative);
+                if (Directory.Exists(destination)) throw new OperationException("PathCollision", relative);
+                // GetAttributes distinguishes a missing file from an unreadable one.
+                bool exists = false;
+                try { File.GetAttributes(destination); exists = true; }
+                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+                if (exists)
+                {
+                    var read = await FileHashing.ReadDetailedAsync(destination, ct, FileShare.Read, false);
+                    local = new(Path.GetRelativePath(root, destination).Replace('\\', '/'), destination,
+                        read.Hashes, read.LastWriteUtc, HashBasis.Fresh, read.ReadAt, read.Identity);
+                }
+                if (file is { Metadata.Complete: false })
+                    issue = new("MetadataIncomplete", relative, file.Metadata.Error);
+            }
+            catch (Exception ex) when (ex is OperationException or IOException or UnauthorizedAccessException or HttpRequestException)
+            {
+                var op = ex as OperationException;
+                issue = new(op?.Code ?? "FileRecheckFailed", relative, ex.ToString(), op?.Diagnostic);
+            }
+
+            if (file == null && local == null && issue == null) continue;
+
+            entries.Add(new() { RelativePath = relative, Local = local, Remote = file, Issue = issue, Status = ClassifyFile(local, file, issue) });
+        }
+
+        var result = new ScanResult(site, root, entries, [], entries.Where(x => x.Issue != null).Select(x => x.Issue!).ToArray(),
+            DateTimeOffset.Now, libraries, IsPartial: true);
+        if (report) result = result with { ReportDirectory = await ReportWriter.WriteScanAsync(workspace, result, ct) };
+        return result with { Statistics = metrics.Snapshot() };
+    }
+
     /// <summary>Lists the site's document libraries with their stable local folder names and records the mapping.</summary>
     public async Task<IReadOnlyList<LibraryInfo>> ConnectAsync(string site, string root, CancellationToken ct)
     {

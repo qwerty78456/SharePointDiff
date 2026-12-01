@@ -187,6 +187,22 @@ public sealed class CliTests
     private static string[] Connection(Fixture f) =>
         ["--site", Fixture.Site, "--root", f.Root, "--tenant", "contoso.onmicrosoft.com", "--client-id", Client];
 
+    [Fact]
+    public async Task CompareFileUsesTargetedReadAndLeavesFullInventoryUntouched()
+    {
+        using var f = new Fixture();
+        var remote = new FakeRemote();
+        var file = Fixture.Remote("Docs/Thử #1.png", [1, 2]);
+        remote.Add(file, [1, 2]);
+        await f.LocalAsync("Docs/Other.bin", [3, 4]);
+        var result = await Run(remote, ["compare", "--file", file.RelativePath, ..Connection(f)]);
+        Assert.Equal(0, result.Code);
+        Assert.Equal(0, remote.InventoryCalls);
+        Assert.Equal(0, remote.Downloads);
+        Assert.DoesNotContain("Other.bin", result.Text);
+        Assert.False(File.Exists(Path.Combine(new Workspace(Fixture.Site, f.Root).DataRoot, "remote-snapshot.json")));
+    }
+
     private sealed record RunResult(int Code, string Text, string Stderr)
     {
         public JsonElement Json

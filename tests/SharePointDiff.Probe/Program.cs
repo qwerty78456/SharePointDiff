@@ -45,9 +45,18 @@ if (args[0] == "--normalize")
     });
     return;
 }
-if (args[0] is not ("--live" or "--live-inventory") || args.Length < 5) throw new ArgumentException("Unknown probe mode");
+if (args[0] is not ("--live" or "--live-inventory" or "--live-v132") || args.Length < 5) throw new ArgumentException("Unknown probe mode");
 var configuration = JsonFiles.Read<UserSettings>(args[2])?.Normalize() ?? throw new InvalidOperationException("Missing test configuration");
 string liveSite = DiffService.NormalizeSite(args[3]);
+RemoteFile[]? patchSamples = null;
+if (args[0] == "--live-v132")
+{
+    // This probe only uses the drive item state. The exported metadata can contain schema references to the original workspace.
+    patchSamples = JsonSerializer.Deserialize<RemoteFile[]>(File.ReadAllText(args[4]));
+    if (patchSamples == null || patchSamples.Length != 2 || patchSamples.Any(f => f.SiteUrl != liveSite) ||
+        !patchSamples[0].Name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || patchSamples[1].Size >= 65536)
+        throw new InvalidOperationException("Unexpected live test scope");
+}
 var profile = configuration.Profiles[configuration.SelectedProfile];
 var authentication = new BrowserAuthentication(profile, true); // deliberately no persisted auth cache
 Console.WriteLine("SIGN_IN_REQUIRED");
@@ -56,6 +65,36 @@ Console.WriteLine("SIGNED_IN");
 using var audit = new InventoryAudit(HttpTransport.Handler(true));
 HttpClient ContentClient() => args[0] == "--live-inventory" ? new(new ForbiddenInventoryContent()) : HttpTransport.Client(false);
 using var reader = new SharePointReader(authentication.Interactive, new HttpClient(audit), ContentClient(), ContentClient());
+if (patchSamples is { } sample)
+{
+    // The live Graph size plus one byte bounds the payload, and the reader performs one body attempt.
+    using var downloadReader = new SharePointReader(authentication.Interactive, HttpTransport.Client(true),
+        HttpTransport.Client(false), HttpTransport.Client(false)) { ResumeAttempts = 1 };
+    var png = await downloadReader.ReadContentStateAsync(sample[0], default);
+    var pngResult = new { OldHasHash = !string.IsNullOrEmpty(sample[0].QuickXorHash), HasHash = !string.IsNullOrEmpty(png.QuickXorHash),
+        ChangedFields = RemoteFileVersion.Compare(sample[0], png).Select(c => c.Field).ToArray() };
+    Console.WriteLine(JsonSerializer.Serialize(new { Png = pngResult }));
+    var office = await downloadReader.ReadContentStateAsync(sample[1], default);
+    if (office.Size >= 65536) throw new InvalidOperationException("Current size exceeds the live test budget");
+    var localTest = Path.Combine(root, "office.partial");
+    using var metrics = IoMetrics.Begin("LiveSmallFile");
+    try
+    {
+        var result = await downloadReader.DownloadAsync(office, localTest, null, default);
+        Console.WriteLine(JsonSerializer.Serialize(new { Office = new { Code = string.IsNullOrEmpty(office.QuickXorHash) ? "DownloadedUnverified" :
+            result.Hashes?.QuickXorHash == office.QuickXorHash ? "Verified" : "HashMismatch",
+            ExpectedBytes = office.Size, result.NetworkBytes, result.Attempts, SourceObservedAfter = RemoteFileVersion.Compare(office,
+                await downloadReader.ReadContentStateAsync(office, default)).Count == 0, Metrics = metrics.Snapshot() } }));
+    }
+    catch (OperationException ex) when (ex.Code == "DownloadSizeMismatch")
+    {
+        var rechecked = await downloadReader.ReadContentStateAsync(office, default);
+        Console.WriteLine(JsonSerializer.Serialize(new { Office = new { ex.Code, ex.Diagnostic,
+            NetworkBytes = ex.Data["NetworkBytes"], Attempts = ex.Data["Attempts"], ChangedFields = RemoteFileVersion.Compare(office, rechecked).Select(c => c.Field),
+            Metrics = metrics.Snapshot() } }));
+    }
+    return;
+}
 var service = new DiffService(reader);
 var libraries = await service.ConnectAsync(liveSite, root, default);
 if (args[0] == "--live-inventory")

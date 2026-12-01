@@ -154,8 +154,9 @@ public sealed class RetentionTests
     public async Task DownloadedUnverifiedNeverPruned()
     {
         using var m = new Mirror(); await m.InstallAsync(A, Mirror.V(0, 2), hash: null, etag: "e0");
-        for (int k = 1; k <= 4; k++) await m.UpdateAsync(A, Mirror.V(k, 2 + k), hash: null, etag: "e" + k);
-        Assert.Equal(4, m.Backups(A).Length); Assert.Empty(m.PrunedSha());
+        var first = await m.UpdateAsync(A, Mirror.V(1));
+        for (int k = 2; k <= 6; k++) await m.UpdateAsync(A, Mirror.V(k));
+        Assert.True(File.Exists(Mirror.BackupFile(first)));
     }
     [Fact]
     public async Task PruneFailureReportedSyncStillSucceeds()

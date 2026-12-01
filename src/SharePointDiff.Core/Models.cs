@@ -21,7 +21,7 @@ public sealed record LibraryReadInfo(string LibraryId, bool Incremental, DateTim
 public sealed record RemoteInventory(IReadOnlyList<RemoteFile> Files, IReadOnlyList<string> Folders, IReadOnlyList<OperationIssue> Issues,
     bool SnapshotChanged = true, IReadOnlyList<LibraryReadInfo>? Reads = null);
 public sealed record InventoryReadOptions(string StateDirectory, bool ReadAll = false);
-public sealed record OperationIssue(string Code, string Path, string? Detail = null);
+public sealed record OperationIssue(string Code, string Path, string? Detail = null, TransferDiagnostic? Diagnostic = null);
 public sealed class DiffEntry
 {
     public required string RelativePath { get; init; }
@@ -35,7 +35,7 @@ public sealed class DiffEntry
 }
 public sealed record ScanResult(string SiteUrl, string LocalRoot, IReadOnlyList<DiffEntry> Entries,
     IReadOnlyList<string> RemoteFolders, IReadOnlyList<OperationIssue> Issues, DateTimeOffset ScannedAt, IReadOnlyList<LibraryInfo>? Libraries = null, IoStatistics? Statistics = null,
-    IReadOnlyList<LibraryReadInfo>? RemoteReads = null, string? ReportDirectory = null);
+    IReadOnlyList<LibraryReadInfo>? RemoteReads = null, string? ReportDirectory = null, bool IsPartial = false);
 /// <summary>Libraries seen (<see cref="Known"/>) and ticked (<see cref="Included"/>) at the last completed Compare in the main window.</summary>
 public sealed record LibrarySelection(IReadOnlyList<string> Known, IReadOnlyList<string> Included, DateTimeOffset ComparedAt);
 public enum Provenance { Pristine, Revert, Conflict, Unknown }
@@ -47,7 +47,7 @@ public sealed record CheckSummary(int NewFiles, long NewBytes, int Updates, long
     public bool HasWork => NewFiles + Updates > 0;
 }
 public sealed record CheckOutcome(ScanResult Scan, IReadOnlyList<LibraryInfo> Libraries, IReadOnlyList<LibraryInfo> NewLibraries, CheckSummary Summary, IReadOnlySet<string> LocallyChangedKeys);
-public sealed record WorkItem(DiffEntry Entry, bool Replace, bool RequireVersion = false);
+public sealed record WorkItem(DiffEntry Entry, bool Replace);
 public sealed record SyncPlan(IReadOnlyList<WorkItem> Items, int Reused, long NetworkBytes, long BackupBytes)
 {
     public int Missing => Items.Count(x => !x.Replace);
@@ -56,7 +56,13 @@ public sealed record SyncPlan(IReadOnlyList<WorkItem> Items, int Reused, long Ne
 public sealed record OperationProgress(string Code, int Completed = 0, int Total = 0, string? Path = null, long Bytes = 0, long TotalBytes = 0);
 public sealed record TransferResult(string Path, string Status, string? BackupPath, string? OldSha256,
     string? NewSha256, string? SharePointHash, long BytesDownloaded, string? Error = null, int Attempts = 0, int Stalls = 0,
-    LocalFile? InstalledLocal = null, RemoteFile? InstalledRemote = null, string? PreservedPath = null);
+    LocalFile? InstalledLocal = null, RemoteFile? InstalledRemote = null, string? PreservedPath = null, TransferDiagnostic? Diagnostic = null);
+public sealed record SourceChange(string Field, string? Before, string? After);
+public sealed record TransferDiagnostic(string Stage, long? ExpectedBytes = null, long? ObservedBytes = null,
+    int? HttpStatus = null, long? ResponseLength = null, long? RangeFrom = null, long? RangeTo = null,
+    long? RangeTotal = null, long? BytesRead = null, long? Offset = null, bool ObservedIsMinimum = false,
+    IReadOnlyList<SourceChange>? Changes = null, string? RecheckError = null,
+    string? ExpectedHash = null, string? ActualHash = null);
 public sealed record ApplyResult(string RunDirectory, IReadOnlyList<TransferResult> Results, bool Cancelled, string? StopReason = null, PruneResult? Pruned = null, IoStatistics? Statistics = null);
 /// <summary>Stored as runs/&lt;run&gt;/backup-meta/&lt;StableId(path)&gt;.json next to every verified backup.</summary>
 /// <param name="InstalledMetadata">The manifest record when the replaced bytes were a verified SharePoint version, else null.</param>
@@ -77,6 +83,8 @@ public interface IRemoteReader
     Task<RemoteInventory> GetInventoryAsync(string siteUrl, IReadOnlyList<LibraryInfo> libraries, IProgress<OperationProgress>? progress, CancellationToken ct, InventoryReadOptions options) =>
         GetInventoryAsync(siteUrl, libraries, progress, ct);
     Task<RemoteFile> RefreshAsync(RemoteFile file, CancellationToken ct);
+    Task<RemoteFile?> ReadFileAsync(string site, LibraryInfo library, string relativePath, CancellationToken ct) =>
+        throw new OperationException("FileRecheckUnavailable", relativePath);
     Task<RemoteFile> ReadContentStateAsync(RemoteFile file, CancellationToken ct) => RefreshAsync(file, ct);
     Task PrepareApplyAsync(IReadOnlyList<RemoteFile> files, CancellationToken ct) => Task.CompletedTask;
     Task<DownloadResult> DownloadAsync(RemoteFile file, string partialPath, IProgress<OperationProgress>? progress, CancellationToken ct);
@@ -86,6 +94,7 @@ public sealed class OperationException(string code, string? path = null, Excepti
 {
     public string Code { get; } = code;
     public string? ItemPath { get; } = path;
+    public TransferDiagnostic? Diagnostic { get; set; }
 }
 
 public static class MetadataFields

@@ -445,4 +445,115 @@ Các quyền đăng nhập cơ bản được phép đi kèm: openid, profile, e
   <data name="ErrorSettingsBusy" xml:space="preserve"><value>Một chương trình khác đang lưu cấu hình. Hãy thử lại sau ít giây.</value></data>
   <data name="ErrorSignInAccountChanged" xml:space="preserve"><value>Microsoft Graph và SharePoint đang dùng hai tài khoản khác nhau. Hãy đăng nhập cả hai bằng cùng một tài khoản.</value></data>
   <data name="ErrorInvalidPagingLink" xml:space="preserve"><value>API trả về liên kết sang trang tiếp theo không hợp lệ. Mở Chi tiết để xem địa chỉ đang đọc và lý do dừng.</value></data>
+  <data name="RecheckFile" xml:space="preserve">
+    <value>So sánh lại tệp này</value>
+  </data>
+  <data name="RecheckingFile" xml:space="preserve">
+    <value>Đang kiểm tra lại tệp…</value>
+  </data>
+  <data name="FileRechecked" xml:space="preserve">
+    <value>Đã kiểm tra lại. Xem kết quả trước khi thực hiện.</value>
+  </data>
+  <data name="ErrorDownloadSizeMismatch" xml:space="preserve">
+    <value>Dung lượng bản tải khác số SharePoint đã báo. Ứng dụng đã dừng trước khi cài tệp.</value>
+  </data>
+  <data name="ErrorFileRecheckUnavailable" xml:space="preserve">
+    <value>Không xác định được tệp này trên SharePoint.</value>
+  </data>
+  <data name="ErrorFileRecheckFailed" xml:space="preserve">
+    <value>Không đọc được tệp này để so sánh.</value>
+  </data>
+  <data name="ErrorHttpRequestException" xml:space="preserve">
+    <value>Không gửi được yêu cầu qua mạng.</value>
+  </data>
+  <data name="ErrorIOException" xml:space="preserve">
+    <value>Lỗi đọc hoặc ghi dữ liệu.</value>
+  </data>
+  <data name="TransferStage" xml:space="preserve">
+    <value>Công đoạn {0}</value>
+  </data>
+  <data name="TransferBytes" xml:space="preserve">
+    <value>Dự kiến {0:N0} byte. Phản hồi cho biết {1:N0} byte.</value>
+  </data>
+  <data name="TransferBytesMinimum" xml:space="preserve">
+    <value>Dự kiến {0:N0} byte. Lượt tải đã đọc ít nhất {1:N0} byte.</value>
+  </data>
+  <data name="TransferHashes" xml:space="preserve">
+    <value>Hash dự kiến {0}. Hash vừa tính {1}.</value>
+  </data>
+  <data name="TransferValue" xml:space="preserve">
+    <value>{0} thay đổi từ {1} thành {2}.</value>
+  </data>
+  <data name="TransferRecheckFailed" xml:space="preserve">
+    <value>Không đọc lại được thông tin trên SharePoint. {0}</value>
+  </data>
+  <data name="TransferMissingValue" xml:space="preserve">
+    <value>(chưa có)</value>
+  </data>
+  <data name="TransferPresent" xml:space="preserve">
+    <value>Có tệp</value>
+  </data>
+  <data name="StageBeforeDownload" xml:space="preserve">
+    <value>Kiểm tra tệp nguồn trước khi tải</value>
+  </data>
+  <data name="StageBeforeCommit" xml:space="preserve">
+    <value>Kiểm tra tệp nguồn trước khi cài</value>
+  </data>
+  <data name="StageReadSource" xml:space="preserve">
+    <value>Kiểm tra đường dẫn trên SharePoint</value>
+  </data>
+  <data name="StageReadMetadata" xml:space="preserve">
+    <value>Đọc thông tin tệp</value>
+  </data>
+  <data name="StageDownloadHeaders" xml:space="preserve">
+    <value>Kiểm tra phản hồi tải</value>
+  </data>
+  <data name="StageDownloadBody" xml:space="preserve">
+    <value>Đọc nội dung tải</value>
+  </data>
+  <data name="StageDownloadVerification" xml:space="preserve">
+    <value>Kiểm tra bản vừa tải</value>
+  </data>
+  <data name="StageCacheCopy" xml:space="preserve">
+    <value>Kiểm tra bản lưu để dùng lại</value>
+  </data>
+  <data name="StageStaging" xml:space="preserve">
+    <value>Kiểm tra tệp tạm</value>
+  </data>
+  <data name="StageBackup" xml:space="preserve">
+    <value>Kiểm tra bản sao lưu</value>
+  </data>
+  <data name="StageDestination" xml:space="preserve">
+    <value>Kiểm tra tệp vừa cài</value>
+  </data>
+  <data name="StageSavedPlan" xml:space="preserve">
+    <value>Đối chiếu với kế hoạch đã lưu</value>
+  </data>
+  <data name="ChangedAvailability" xml:space="preserve">
+    <value>Tình trạng tệp</value>
+  </data>
+  <data name="ChangedLibraryId" xml:space="preserve">
+    <value>Mã thư viện</value>
+  </data>
+  <data name="ChangedDriveId" xml:space="preserve">
+    <value>Mã ổ tài liệu</value>
+  </data>
+  <data name="ChangedItemId" xml:space="preserve">
+    <value>Mã tệp</value>
+  </data>
+  <data name="ChangedListItemId" xml:space="preserve">
+    <value>Mã mục trong thư viện</value>
+  </data>
+  <data name="ChangedPath" xml:space="preserve">
+    <value>Đường dẫn</value>
+  </data>
+  <data name="ChangedSize" xml:space="preserve">
+    <value>Dung lượng (byte)</value>
+  </data>
+  <data name="ChangedETag" xml:space="preserve">
+    <value>Mã phiên bản</value>
+  </data>
+  <data name="ChangedQuickXorHash" xml:space="preserve">
+    <value>QuickXorHash</value>
+  </data>
 </root>

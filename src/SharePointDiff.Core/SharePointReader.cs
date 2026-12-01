@@ -48,7 +48,7 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
         public CancellationToken Token => linked.Token;
         public void Dispose() { linked.Dispose(); timer.Dispose(); }
     }
-    private async Task<HttpResponseMessage> SendAsync(string url, string resource, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendAsync(string url, string resource, CancellationToken ct, bool bytes = false)
     {
         bool refreshed = false, refreshNext = false; int busy = 0, transport = 0;
         while (true)
@@ -64,7 +64,7 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
                 try
                 {
                     IoMetrics.Add(resource == Graph ? "Network.GraphRequests" : "Network.RestRequests");
-                    bool bytes = new Uri(url).AbsolutePath.EndsWith("/content", StringComparison.Ordinal);
+
                     if (bytes) req.Headers.AcceptEncoding.ParseAdd("identity");
                     response = await (bytes ? contentRequest : api).SendAsync(req, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
                 }
@@ -307,10 +307,54 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
         columns.Clear();
         foreach (var library in files.DistinctBy(f => (f.SiteUrl, f.LibraryId))) await ColumnsAsync(library.SiteUrl, library.LibraryId, ct);
     }
+    public async Task<RemoteFile?> ReadFileAsync(string site, LibraryInfo library, string relativePath, CancellationToken ct)
+    {
+        var parts = SafePaths.Parts(relativePath);
+        if (parts.Length < 2 || SafePaths.Key(parts[0]) != SafePaths.Key(library.LocalFolder))
+            throw new OperationException("InvalidPath", relativePath);
+        string drivePath = string.Join("/", parts.Skip(1).Select(Uri.EscapeDataString));
+        JsonElement row;
+        try { row = await GetAsync($"{Graph}/v1.0/drives/{Uri.EscapeDataString(library.DriveId)}/root:/{drivePath}?$select={Selection}", ct); }
+        catch (OperationException ex) when (ex.Code == "RemoteMissing") { return null; }
+
+        if (!Has(row, "file") || Text(row, "id") is not { Length: > 0 } ||
+            SafePaths.Key(Text(row, "name") ?? "") != SafePaths.Key(parts[^1]))
+            throw new OperationException("FileRecheckUnavailable", relativePath);
+
+        parts[0] = library.LocalFolder;
+        parts[^1] = Text(row, "name")!;
+        var before = ReadFileState(site, library.Id, library.DriveId, string.Join("/", parts), row, new(default, default, default, false));
+        return await ReadVerifiedMetadataAsync(before, ct);
+    }
+
+    private static RemoteFile ReadFileState(string site, string library, string drive, string path, JsonElement row, MetadataSnapshot metadata)
+    {
+        if (!row.TryGetProperty("size", out var size) || size.ValueKind != JsonValueKind.Number ||
+            !size.TryGetInt64(out long bytes) || bytes < 0 ||
+            !DateTimeOffset.TryParse(Text(row, "createdDateTime"), out _) ||
+            !DateTimeOffset.TryParse(Text(row, "lastModifiedDateTime"), out _))
+            throw new OperationException("InvalidResponse", path)
+            {
+                Diagnostic = new("ReadSource")
+            };
+        return ToFile(site, library, drive, path, row, metadata);
+    }
+
+    private static OperationException PathChanged(RemoteFile file, string? observed) => new("RemoteChanged", file.RelativePath)
+    {
+        Diagnostic = new("ReadSource", Changes: [new("Path", file.RelativePath, observed)])
+    };
+
     public async Task<RemoteFile> ReadContentStateAsync(RemoteFile file, CancellationToken ct)
     {
-        var row = await GetAsync($"{Graph}/v1.0/drives/{file.DriveId}/items/{file.ItemId}?$select={Selection}", ct);
-        if (!string.Equals(SafePaths.Key(Text(row, "name")!), SafePaths.Key(file.Name), StringComparison.Ordinal)) throw new OperationException("RemoteChanged", file.RelativePath);
+        var row = await GetAsync($"{Graph}/v1.0/drives/{Uri.EscapeDataString(file.DriveId)}/items/{Uri.EscapeDataString(file.ItemId)}?$select={Selection}", ct);
+        if (!Has(row, "file") || Has(row, "deleted"))
+            throw new OperationException("RemoteChanged", file.RelativePath)
+            {
+                Diagnostic = new("ReadSource", Changes: [new("Availability", "Present", "RemoteMissing")])
+            };
+        if (!string.Equals(SafePaths.Key(Text(row, "name") ?? ""), SafePaths.Key(file.Name), StringComparison.Ordinal))
+            throw PathChanged(file, Text(row, "name") is { } name ? file.RelativePath[..(file.RelativePath.LastIndexOf('/') + 1)] + name : null);
         if (row.TryGetProperty("parentReference", out var parent) && parent.TryGetProperty("path", out var pp) && pp.GetString() is { } raw)
         {
             int i = raw.IndexOf("root:", StringComparison.Ordinal);
@@ -318,7 +362,7 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
             {
                 string expected = file.RelativePath[(file.RelativePath.IndexOf('/') + 1)..];
                 string actual = Uri.UnescapeDataString(raw[(i + 5)..]).Trim('/') + "/" + Text(row, "name");
-                if (SafePaths.Key(actual.TrimStart('/')) != SafePaths.Key(expected)) throw new OperationException("RemoteChanged", file.RelativePath);
+                if (SafePaths.Key(actual.TrimStart('/')) != SafePaths.Key(expected)) throw PathChanged(file, file.RelativePath[..(file.RelativePath.IndexOf('/') + 1)] + actual.TrimStart('/'));
             }
         }
         else
@@ -328,25 +372,29 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
             bool rootSeen = false;
             while (parentId != null && seen.Add(parentId) && seen.Count <= 256)
             {
-                var ancestor = await GetAsync($"{Graph}/v1.0/drives/{file.DriveId}/items/{parentId}?$select=id,name,parentReference,root", ct);
+                var ancestor = await GetAsync($"{Graph}/v1.0/drives/{Uri.EscapeDataString(file.DriveId)}/items/{Uri.EscapeDataString(parentId)}?$select=id,name,parentReference,root", ct);
                 if (Has(ancestor, "root")) { rootSeen = true; break; }
-                names.Add(Text(ancestor, "name") ?? throw new OperationException("RemoteChanged", file.RelativePath));
+                names.Add(Text(ancestor, "name") ?? throw PathChanged(file, null));
                 parentId = ancestor.TryGetProperty("parentReference", out var nextParent) ? Text(nextParent, "id") : null;
             }
             names.Reverse();
             if (!rootSeen || SafePaths.Key(string.Join('/', names)) != SafePaths.Key(file.RelativePath[(file.RelativePath.IndexOf('/') + 1)..]))
-                throw new OperationException("RemoteChanged", file.RelativePath);
+                throw PathChanged(file, rootSeen ? file.RelativePath[..(file.RelativePath.IndexOf('/') + 1)] + string.Join('/', names) : null);
         }
-        return ToFile(file.SiteUrl, file.LibraryId, file.DriveId, file.RelativePath, row, file.Metadata);
+        return ReadFileState(file.SiteUrl, file.LibraryId, file.DriveId, file.RelativePath, row, file.Metadata);
     }
-    public async Task<RemoteFile> RefreshAsync(RemoteFile file, CancellationToken ct)
+    public async Task<RemoteFile> RefreshAsync(RemoteFile file, CancellationToken ct) =>
+        await ReadVerifiedMetadataAsync(await ReadContentStateAsync(file, ct), ct);
+
+    private async Task<RemoteFile> ReadVerifiedMetadataAsync(RemoteFile before, CancellationToken ct)
     {
-        var before = await ReadContentStateAsync(file, ct);
-        var schema = await ColumnsAsync(file.SiteUrl, file.LibraryId, ct);
-        var meta = await GetAsync($"{file.SiteUrl}/_api/web/lists(guid'{file.LibraryId}')/items({file.ListItemId})?$select={MetadataSelect(schema)}&$expand=FieldValuesAsText", ct);
-        var after = await ReadContentStateAsync(file, ct);
-        if (before.ETag != after.ETag || before.Size != after.Size || before.QuickXorHash != after.QuickXorHash || before.ListItemId != after.ListItemId)
-            throw new OperationException("RemoteChanged", file.RelativePath);
+        RemoteFileVersion.EnsureSame(before, before, "ReadMetadata");
+        if (!uint.TryParse(before.ListItemId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uint listItem))
+            throw new OperationException("InvalidResponse", before.RelativePath);
+        var schema = await ColumnsAsync(before.SiteUrl, before.LibraryId, ct);
+        var meta = await GetAsync($"{before.SiteUrl}/_api/web/lists(guid'{before.LibraryId}')/items({listItem})?$select={MetadataSelect(schema)}&$expand=FieldValuesAsText", ct);
+        var after = await ReadContentStateAsync(before, ct);
+        RemoteFileVersion.EnsureSame(before, after, "ReadMetadata");
         return after with { Metadata = MakeMetadata(meta, schema) with { ObservedAt = Time.GetUtcNow() } };
     }
     private static readonly string[] Resumable = ["DownloadStalled", "DownloadInterrupted", "RequestTimeout", "ServiceUnavailable", "AuthNetworkFailed"];
@@ -392,6 +440,8 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
         catch (Exception ex)
         {
             if (ex is OperationException { Code: "DownloadStalled" }) stalls++;
+            if (ex is OperationException op && op.Code is "DownloadSizeMismatch" or "InvalidDownload")
+                File.Delete(statePath); // Keep the bytes for diagnostics, but never resume this invalid representation.
             ex.Data["NetworkBytes"] = received.Value; ex.Data["Attempts"] = attempt; ex.Data["Stalls"] = stalls;
             throw;
         }
@@ -399,29 +449,68 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
     private async Task DownloadOnceAsync(RemoteFile file, DownloadWriter writer, long offset, StrongBox<long> received, IProgress<OperationProgress>? progress, CancellationToken ct)
     {
         // Asked again on every attempt: pre-authenticated download URLs expire.
-        using var redirect = await SendAsync($"{Graph}/v1.0/drives/{file.DriveId}/items/{file.ItemId}/content", Graph, ct);
+        using var redirect = await SendAsync($"{Graph}/v1.0/drives/{Uri.EscapeDataString(file.DriveId)}/items/{Uri.EscapeDataString(file.ItemId)}/content", Graph, ct, bytes: true);
         if (redirect.Headers.Location is { } location)
         {
             if (!location.IsAbsoluteUri || location.Scheme != "https") throw new OperationException("InvalidDownload", file.RelativePath);
             using var response = await SendContentAsync(location, offset, file, ct);
-            if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && offset == file.Size) return;
-            int status = (int)response.StatusCode;
-            if (status is 401 or 403) throw new OperationException("DownloadInterrupted", file.RelativePath); // expired URL: ask /content again
-            if (status is 404 or 410) throw new OperationException("RemoteMissing", file.RelativePath);
-            if (status == 429 || status >= 500) throw new OperationException("ServiceUnavailable", file.RelativePath);
-            if (!response.IsSuccessStatusCode) throw new OperationException("InvalidDownload", file.RelativePath);
-            if (response.StatusCode != HttpStatusCode.PartialContent) { offset = 0; await writer.InitializeAsync(0, ct); }
-            else if (response.Content.Headers.ContentRange?.From != offset) throw new OperationException("InvalidDownload", file.RelativePath);
-            await CopyContentAsync(response, writer, offset, file, received, progress, ct);
+            await ReadDownloadResponseAsync(response, writer, offset, file, received, progress, ct);
         }
         else
         {
-            // A server may return bytes directly instead of a redirect. No bearer token is forwarded.
-            if (!redirect.IsSuccessStatusCode) throw new OperationException("InvalidDownload", file.RelativePath);
-            await writer.InitializeAsync(0, ct);
-            await CopyContentAsync(redirect, writer, 0, file, received, progress, ct);
+            // Direct responses to Graph's request cannot resume, since the Graph request did not carry Range.
+            await ReadDownloadResponseAsync(redirect, writer, 0, file, received, progress, ct);
         }
     }
+
+    private async Task ReadDownloadResponseAsync(HttpResponseMessage response, DownloadWriter writer, long offset,
+        RemoteFile file, StrongBox<long> received, IProgress<OperationProgress>? progress, CancellationToken ct)
+    {
+        int status = (int)response.StatusCode;
+        var headers = response.Content.Headers;
+        var range = headers.ContentRange;
+        var length = headers.ContentLength;
+        var diagnostic = new TransferDiagnostic("DownloadHeaders", file.Size, HttpStatus: status,
+            ResponseLength: length, RangeFrom: range?.From, RangeTo: range?.To, RangeTotal: range?.Length, Offset: offset, BytesRead: 0);
+        OperationException Invalid() => new("InvalidDownload", file.RelativePath) { Diagnostic = diagnostic };
+        OperationException SizeMismatch(long observed) => new("DownloadSizeMismatch", file.RelativePath)
+        {
+            Diagnostic = diagnostic with { ObservedBytes = observed }
+        };
+
+        if (status is 404 or 410) throw new OperationException("RemoteMissing", file.RelativePath);
+        if (status is 401 or 403) throw new OperationException("DownloadInterrupted", file.RelativePath);
+        if (status == 429 || status >= 500) throw new OperationException("ServiceUnavailable", file.RelativePath);
+        if (status is 206 or 416 && range is { Unit: var unit, Length: long total } &&
+            unit.Equals("bytes", StringComparison.OrdinalIgnoreCase) && total != file.Size)
+            throw SizeMismatch(total);
+        if (status == 416 && offset > 0 && offset == file.Size &&
+            (range is { From: null, To: null, Length: not null } && range.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase)
+             || range == null && !string.IsNullOrEmpty(file.QuickXorHash)))
+            return; // The full prefix still has to pass size/hash verification.
+        if (status is not (200 or 206) || headers.ContentEncoding.Any(x => !x.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+            throw Invalid();
+
+        long? responseBytes = null;
+        if (status == 206)
+        {
+            if (range == null || !range.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase) ||
+                range.From != offset || range.To is not long end || end < offset || end >= file.Size)
+                throw Invalid();
+            responseBytes = end - offset + 1;
+            if (length.HasValue && length != responseBytes) throw Invalid();
+        }
+        else
+        {
+            if (range != null) throw Invalid();
+            if (length is long fullLength && fullLength != file.Size) throw SizeMismatch(fullLength);
+            offset = 0;
+            await writer.InitializeAsync(0, ct);
+        }
+        await CopyContentAsync(response, writer, offset, file, received, progress,
+            diagnostic with { Stage = "DownloadBody", Offset = offset }, responseBytes, ct);
+    }
+
     private async Task<HttpResponseMessage> SendContentAsync(Uri location, long offset, RemoteFile file, CancellationToken ct)
     {
         int redirects = 0;
@@ -454,10 +543,9 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
             return response;
         }
     }
-    private async Task CopyContentAsync(HttpResponseMessage response, DownloadWriter writer, long offset, RemoteFile file, StrongBox<long> received, IProgress<OperationProgress>? progress, CancellationToken ct)
+    private async Task CopyContentAsync(HttpResponseMessage response, DownloadWriter writer, long offset, RemoteFile file,
+        StrongBox<long> received, IProgress<OperationProgress>? progress, TransferDiagnostic diagnostic, long? responseBytes, CancellationToken ct)
     {
-        if (response.Content.Headers.ContentEncoding.Any(x => !x.Equals("identity", StringComparison.OrdinalIgnoreCase)))
-            throw new OperationException("InvalidDownload", file.RelativePath);
         await using var input = await response.Content.ReadAsStreamAsync(ct);
         var output = writer.Output; output.Position = offset;
         byte[] buffer = ArrayPool<byte>.Shared.Rent(1024 * 1024); long written = 0; long last = Environment.TickCount64;
@@ -469,18 +557,37 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
                 // Only the network read is classified; a failure writing the local file propagates unchanged and is never retried.
                 using (var idle = new Deadline(ct, StallTimeout, Time))
                 {
-                    try { n = await input.ReadAsync(buffer, idle.Token); }
+                    long remaining = (responseBytes ?? (file.Size - offset)) - written;
+                    int maxRead = (int)Math.Min(buffer.Length - 1, remaining) + 1; // read at most one byte past the expected end
+                    try { n = await input.ReadAsync(buffer.AsMemory(0, maxRead), idle.Token); }
                     catch (OperationCanceledException ex) when (!ct.IsCancellationRequested) { throw new OperationException("DownloadStalled", file.RelativePath, ex); }
                     catch (Exception ex) when (ex is IOException or HttpRequestException && !ct.IsCancellationRequested) { throw new OperationException("DownloadInterrupted", file.RelativePath, ex); }
                 }
                 if (n == 0) break;
                 received.Value += n; IoMetrics.Add("Network.FilePayloadBytes", n);
-                if (offset + written + n > file.Size) throw new OperationException("HashMismatch", file.RelativePath);
+                if (n > file.Size - offset - written)
+                    throw new OperationException("DownloadSizeMismatch", file.RelativePath)
+                    {
+                        Diagnostic = diagnostic with { ObservedBytes = offset + written + n, BytesRead = written + n, ObservedIsMinimum = true }
+                    };
+                if (responseBytes is long expected && n > expected - written)
+                    throw new OperationException("InvalidDownload", file.RelativePath)
+                    {
+                        Diagnostic = diagnostic with { ObservedBytes = offset + written + n, BytesRead = written + n, ObservedIsMinimum = true }
+                    };
                 await output.WriteAsync(buffer.AsMemory(0, n), ct); writer.Hashes.Append(buffer.AsSpan(0, n)); written += n;
                 IoMetrics.Add("Content.WriteBytes", n);
                 if (Environment.TickCount64 - last > 150) { progress?.Report(new("Downloading", Path: file.RelativePath, Bytes: offset + written, TotalBytes: file.Size)); last = Environment.TickCount64; }
             }
-            if (output.Length != file.Size) throw new OperationException("DownloadInterrupted", file.RelativePath);
+            if (output.Length != file.Size)
+            {
+                if (diagnostic.HttpStatus == 200 && diagnostic.ResponseLength == null)
+                    throw new OperationException("DownloadSizeMismatch", file.RelativePath)
+                    {
+                        Diagnostic = diagnostic with { ObservedBytes = output.Length, BytesRead = written }
+                    };
+                throw new OperationException("DownloadInterrupted", file.RelativePath);
+            }
             await output.FlushAsync(ct);
         }
         finally { ArrayPool<byte>.Shared.Return(buffer); }

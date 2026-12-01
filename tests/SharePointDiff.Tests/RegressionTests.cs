@@ -74,7 +74,7 @@ public sealed class RegressionTests
     public async Task ReplacementWritesCurrentMetadataRatherThanTheOldScanSnapshot()
     {
         using var f = new Fixture(); var local = await f.LocalAsync("Docs/a", [1]); var scanned = Fixture.Remote("Docs/a", [2]);
-        var current = scanned with { ETag = "metadata-revision-2", Metadata = scanned.Metadata with { Fields = JsonSerializer.SerializeToElement(new { Revision = "C" }) } };
+        var current = scanned with { Metadata = scanned.Metadata with { Fields = JsonSerializer.SerializeToElement(new { Revision = "C" }) } };
         var remote = new FakeRemote(); remote.Add(current, [2]);
         var entry = new DiffEntry { RelativePath = scanned.RelativePath, Status = DiffStatus.DifferentHash, Local = local, Remote = scanned };
         var result = await new SyncEngine(remote).ApplyAsync(Fixture.Scan(f.Root, entry), Fixture.Plan(new WorkItem(entry, true)), null, default);
@@ -82,6 +82,32 @@ public sealed class RegressionTests
         var manifest = JsonFiles.Read<Dictionary<string, InstalledRecord>>(Path.Combine(new Workspace(Fixture.Site, f.Root).DataRoot, "installed-manifest.json"))!;
         Assert.Equal("C", manifest[SafePaths.Key(scanned.RelativePath)].Remote.Metadata.Fields.GetProperty("Revision").GetString());
     }
+    [Theory]
+    [InlineData(false, false, false, "DownloadedUnverified")]
+    [InlineData(true, false, true, "Verified")]
+    [InlineData(true, true, true, "RemoteChanged")]
+    [InlineData(false, true, false, "RemoteChanged")]
+    public async Task MissingImageOnlyAcceptsNewHashForSameVersion(bool hashAppears, bool versionChanges, bool emptyPlaceholder, string expected)
+    {
+        using var f = new Fixture();
+        var current = Fixture.Remote("Docs/a.png", [1, 2, 3]);
+        var scanned = current with { QuickXorHash = emptyPlaceholder ? "" : null };
+        if (versionChanges) current = current with { ETag = "new-version" };
+        if (!hashAppears) current = current with { QuickXorHash = null };
+        var remote = new FakeRemote();
+        remote.Add(current, [1, 2, 3]);
+        var entry = new DiffEntry { RelativePath = scanned.RelativePath, Status = DiffStatus.MissingLocal, Remote = scanned };
+        var apply = await new SyncEngine(remote).ApplyAsync(Fixture.Scan(f.Root, entry), Fixture.Plan(new WorkItem(entry, false)), null, default);
+        var result = Assert.Single(apply.Results);
+        Assert.Equal(expected, result.Error ?? result.Status);
+        if (versionChanges)
+        {
+            Assert.Equal(0, remote.Downloads);
+            Assert.Contains(result.Diagnostic!.Changes!, change => change.Field == "ETag" && change.After == "new-version");
+        }
+        else Assert.Equal(1, remote.Downloads);
+    }
+
     [Fact]
     public void DriveRootIsNotAcceptedAsMirrorRoot()
     {

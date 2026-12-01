@@ -16,15 +16,20 @@ internal sealed record PlanItem(string Path, bool Replace, string LibraryId, str
             remote.ETag, remote.Size, remote.QuickXorHash, entry.Local?.Hashes);
     }
 
-    public string? Recheck(DiffEntry? entry)
+    public string? Recheck(DiffEntry? entry, out TransferDiagnostic? diagnostic)
     {
-        if (entry?.Remote == null) return "RemoteMissingOrUnreadable";
+        diagnostic = entry?.Issue?.Diagnostic;
+        if (entry?.Remote == null) return entry?.Issue?.Code ?? "RemoteMissingOrUnreadable";
         if (entry.Issue != null) return entry.Issue.Code;
         var remote = entry.Remote;
-        if (remote.LibraryId != LibraryId || remote.DriveId != DriveId || remote.ItemId != ItemId ||
-            remote.ListItemId != ListItemId || remote.ETag != ETag || remote.Size != Size || remote.QuickXorHash != QuickXorHash ||
-            !string.Equals(Path.Replace('\\', '/'), entry.RelativePath, StringComparison.Ordinal))
+        var approved = remote with { LibraryId = LibraryId, DriveId = DriveId, ItemId = ItemId,
+            ListItemId = ListItemId, ETag = ETag, Size = Size, QuickXorHash = QuickXorHash, RelativePath = Path.Replace('\\', '/') };
+        var changes = RemoteFileVersion.Compare(approved, remote, allowNewHash: true);
+        if (changes.Count > 0)
+        {
+            diagnostic = new("SavedPlan", Changes: changes);
             return "RemoteChanged";
+        }
         if (Replace ? !entry.IsDifference || entry.Local?.Hashes != LocalHashes : entry.Status != DiffStatus.MissingLocal)
             return "FileChanged";
         return null;

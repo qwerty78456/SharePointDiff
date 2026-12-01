@@ -205,3 +205,9 @@ Test images were rendered at 100%, 150% and 200% scale. This does not replace ph
 Không đưa URL site thực, token, danh sách hồ sơ hoặc nội dung metadata riêng tư vào kho mã nguồn.
 
 No actual tenant URL, tokens, project inventory or private metadata are included in this repository.
+
+## v1.3.2 — transfer diagnostics and targeted comparison
+
+**Offline.** The Release suite passed 218 tests. A simulated Office download advertised 112,904,447 bytes for a file recorded as 112,898,696 bytes. Both direct HTTP 200 and redirected downloads stopped before reading the body. Tests also cover HTTP 206 and 416, an ignored Range request, an unknown-length body with one extra byte, interrupted downloads, preservation of the local file, and one source recheck after a size mismatch. The PNG cases exercise a newly available hash under the same version and version changes detected before download. The targeted comparison tests assert that no drive delta, bulk item query or content request occurs. Windows smoke checks passed in WPF, PowerShell and CMD. The WPF demo rendered the per-file error and the recheck action in both languages.
+
+**Live on IVDPhuQuocISA.** One PNG from the earlier failed run was checked by metadata only. The only changed field was QuickXorHash, which was now present. One small Excel file from the earlier failed run was tested in a separate local folder. The old scan recorded 32,072 bytes. On this run Graph reported 37,798 bytes, and the download returned 37,798 bytes in one attempt. Its QuickXorHash matched, and the observed source version agreed before and after the download. The test recorded one download-host request and 37,798 file payload bytes. The earlier Office size discrepancy was reproduced in simulation. Its original cause remains unconfirmed.

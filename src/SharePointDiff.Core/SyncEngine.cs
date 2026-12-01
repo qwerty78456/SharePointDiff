@@ -52,9 +52,9 @@ public sealed class SyncEngine(IRemoteReader remote)
                 var failure = new TransferResult(item.Entry.RelativePath, "Error", backup, item.Entry.Local?.Hashes.Sha256, null, null,
                     ex.Data["NetworkBytes"] is long bytes ? bytes : 0, code,
                     ex.Data["Attempts"] is int attempts ? attempts : 0, ex.Data["Stalls"] is int stalls ? stalls : 0,
-                    PreservedPath: ex.Data["PreservedPath"] as string);
+                    PreservedPath: ex.Data["PreservedPath"] as string, Diagnostic: (ex as OperationException)?.Diagnostic);
                 await JsonFiles.WriteAsync(Path.Combine(run, "errors", JsonFiles.StableId(item.Entry.RelativePath) + ".json"),
-                    new { Path = item.Entry.RelativePath, Code = code, ExceptionType = ex.GetType().Name, Message = ex.Message, Details = ex.Data, ex.StackTrace });
+                    new { Path = item.Entry.RelativePath, Code = code, ExceptionType = ex.GetType().Name, Message = ex.Message, failure.Diagnostic, Details = ex.Data, ex.StackTrace });
                 return failure;
             }
             async Task Execute(WorkItem item)
@@ -115,7 +115,7 @@ public sealed class SyncEngine(IRemoteReader remote)
             await ReportWriter.WriteMetadataCsvAsync(Path.Combine(run, "remote-metadata.csv"), installedMetadata, CancellationToken.None);
             foreach (var semaphore in cacheLocks.Values) semaphore.Dispose();
             // Retention only after a complete, uncancelled run that was not stopped; still under the mirror lock.
-            if (!ct.IsCancellationRequested && stopReason == null) report = report with { Pruned = await Retention.PruneAsync(workspace, run, scan, installed: installedSnapshot) };
+            if (!scan.IsPartial && !ct.IsCancellationRequested && stopReason == null) report = report with { Pruned = await Retention.PruneAsync(workspace, run, scan, installed: installedSnapshot) };
             await JsonFiles.WriteAsync(Path.Combine(run, "io.json"), measurements.Snapshot());
             return report with { Statistics = measurements.Snapshot() };
         }
@@ -141,13 +141,22 @@ public sealed class SyncEngine(IRemoteReader remote)
         }
         destination = SafePaths.Resolve(workspace.LocalRoot, entry.RelativePath, true);
         string install = destination + ".spdiff-" + Guid.NewGuid().ToString("N") + ".tmp";
+        bool sourceObserved = string.IsNullOrEmpty(file.QuickXorHash);
+        if (sourceObserved)
+        {
+            var observed = await remote.ReadContentStateAsync(file, ct);
+            RemoteFileVersion.EnsureSame(file, observed, "BeforeDownload", allowNewHash: true);
+            file = observed;
+        }
+        if (work.Replace && string.IsNullOrEmpty(file.QuickXorHash))
+            throw new OperationException("NotEligible", entry.RelativePath);
         string cache = workspace.CachePath(file);
         var cacheLock = locks.GetOrAdd(cache, _ => new SemaphoreSlim(1, 1));
         long downloaded = 0; int attempts = 0, stalls = 0;
         string origin = "Downloaded";
         string? backup = null, preserved = null;
         bool commitAttempted = false;
-        bool sourceObserved = false;
+
         FileHashes? old = null;
         try
         {
@@ -170,10 +179,12 @@ public sealed class SyncEngine(IRemoteReader remote)
                 if (!staged)
                 {
                     // A cheap Graph-only check prevents needless content transfer of an obsolete plan.
-                    var start = await remote.ReadContentStateAsync(file, ct);
-                    if (!SameContent(file, start) || !SameVersion(file, start, work.RequireVersion || string.IsNullOrEmpty(file.QuickXorHash)))
-                        throw new OperationException("RemoteChanged", entry.RelativePath);
-                    file = start; sourceObserved = true;
+                    if (!sourceObserved)
+                    {
+                        var start = await remote.ReadContentStateAsync(file, ct);
+                        RemoteFileVersion.EnsureSame(file, start, "BeforeDownload");
+                        file = start;
+                    }
                     string partial = cache + ".partial";
                     FileHashes? received = null;
                     if (reuseSources.GetValueOrDefault(ContentGrouping.Key(file)) is { } source && File.Exists(source.Path) && file.QuickXorHash is { Length: > 0 })
@@ -184,31 +195,40 @@ public sealed class SyncEngine(IRemoteReader remote)
                     }
                     if (received == null)
                     {
-                        var transfer = await remote.DownloadAsync(file, partial, progress, ct);
+                        var transfer = await DownloadAsync(file, partial, progress, ct);
                         downloaded = transfer.NetworkBytes; attempts = transfer.Attempts; stalls = transfer.Stalls;
                         received = transfer.Hashes ?? await FileHashing.ComputeAsync(partial, ct);
                     }
                     if (!Matches(received, file))
                     {
                         File.Move(partial, partial + ".invalid_" + Guid.NewGuid().ToString("N"));
-                        throw new OperationException("HashMismatch", entry.RelativePath);
+                        if (received.Size != file.Size)
+                            throw new OperationException("DownloadSizeMismatch", entry.RelativePath)
+                            {
+                                Diagnostic = new("DownloadVerification", file.Size, received.Size, BytesRead: downloaded)
+                            };
+                        throw new OperationException("HashMismatch", entry.RelativePath)
+                        {
+                            Diagnostic = new("DownloadVerification", file.Size, received.Size,
+                                ExpectedHash: file.QuickXorHash, ActualHash: received.QuickXorHash)
+                        };
                     }
                     File.Move(partial, cache, true);
                     var copied = await FileHashing.CopyHashAsync(cache, install, ct);
-                    if (copied != received) throw new OperationException("HashMismatch", entry.RelativePath);
+                    if (copied != received) throw HashMismatch(entry.RelativePath, "CacheCopy", received, copied);
                     expectedStage = copied;
                     // The source was read back from cache before it is marked verified.
                     await JsonFiles.WriteAsync(cache + ".verified.json", new CacheStamp(copied.Sha256, file.ETag, file.LibraryId, file.DriveId, file.ItemId), ct);
                 }
                 // Independent readback of the actual staged bytes remains mandatory before touching the original.
                 verified = await FileHashing.ComputeAsync(install, ct);
-                if (verified != expectedStage || !Matches(verified, file))
-                    throw new OperationException("HashMismatch", entry.RelativePath);
+                if (expectedStage == null) throw new InvalidOperationException("Staging did not record verified source hashes.");
+                if (verified != expectedStage)
+                    throw HashMismatch(entry.RelativePath, "Staging", expectedStage, verified);
             }
             finally { cacheLock.Release(); }
             var current = await remote.RefreshAsync(file, ct);
-            if (!SameContent(file, current) || !SameVersion(file, current, work.RequireVersion || sourceObserved || string.IsNullOrEmpty(file.QuickXorHash)))
-                throw new OperationException("RemoteChanged", entry.RelativePath);
+            RemoteFileVersion.EnsureSame(file, current, "BeforeCommit");
             if (!current.Metadata.Complete) throw new OperationException("MetadataIncomplete", entry.RelativePath);
             file = current;
             ct.ThrowIfCancellationRequested();
@@ -222,7 +242,8 @@ public sealed class SyncEngine(IRemoteReader remote)
                 backup = SafePaths.Resolve(backupRoot, entry.Local!.RelativePath, true);
                 old = await FileHashing.CopyHashAsync(guard!, backup, ct);
                 if (old != entry.Local.Hashes) throw new OperationException("FileChanged", entry.RelativePath);
-                if (await FileHashing.ComputeAsync(backup, ct) != old) throw new OperationException("BackupFailed", entry.RelativePath);
+                var backupHashes = await FileHashing.ComputeAsync(backup, ct);
+                if (backupHashes != old) throw HashMismatch(entry.RelativePath, "Backup", old, backupHashes);
                 DateTime created = guardedIdentity != null ? DateTime.FromFileTimeUtc(guardedIdentity.CreationTime) : File.GetCreationTimeUtc(destination);
                 DateTime modified = guardedIdentity != null ? DateTime.FromFileTimeUtc(guardedIdentity.LastWriteTime) : File.GetLastWriteTimeUtc(destination);
                 File.SetCreationTimeUtc(backup, created); File.SetLastWriteTimeUtc(backup, modified);
@@ -263,7 +284,7 @@ public sealed class SyncEngine(IRemoteReader remote)
                 File.SetLastWriteTimeUtc(destination, file.Modified.UtcDateTime);
                 var installedRead = await FileHashing.ReadDetailedAsync(destination, CancellationToken.None, FileShare.Read, false);
                 var installed = installedRead.Hashes;
-                if (installed != verified) throw new OperationException("HashMismatch", entry.RelativePath);
+                if (installed != verified) throw HashMismatch(entry.RelativePath, "Destination", verified, installed);
                 Checkpoint?.Invoke("AfterVerification", destination);
                 var local = new LocalFile(entry.RelativePath, destination, installed, installedRead.LastWriteUtc, HashBasis.Fresh, installedRead.ReadAt, installedRead.Identity);
                 var result = new TransferResult(entry.RelativePath, file.QuickXorHash is { Length: > 0 } ? "Verified" : "DownloadedUnverified",
@@ -289,9 +310,52 @@ public sealed class SyncEngine(IRemoteReader remote)
             if (!commitAttempted && File.Exists(install)) File.Delete(install);
         }
     }
-    private static bool SameContent(RemoteFile a, RemoteFile b) => a.ItemId == b.ItemId && a.DriveId == b.DriveId && a.Size == b.Size && a.QuickXorHash == b.QuickXorHash;
-    private static bool SameVersion(RemoteFile a, RemoteFile b, bool required) =>
-        !required || (a.ETag == b.ETag && a.ListItemId == b.ListItemId);
+    private async Task<DownloadResult> DownloadAsync(RemoteFile file, string partial,
+        IProgress<OperationProgress>? progress, CancellationToken ct)
+    {
+        try { return await remote.DownloadAsync(file, partial, progress, ct); }
+        catch (OperationException ex) when (ex.Code == "DownloadSizeMismatch")
+        {
+            var details = ex.Diagnostic ?? new TransferDiagnostic("DownloadVerification", file.Size);
+            IReadOnlyList<SourceChange>? changes = null;
+            try
+            {
+                var latest = await remote.ReadContentStateAsync(file, ct);
+                changes = RemoteFileVersion.Compare(file, latest);
+            }
+            catch (OperationCanceledException cancelled) when (ct.IsCancellationRequested)
+            {
+                foreach (System.Collections.DictionaryEntry pair in ex.Data) cancelled.Data[pair.Key] = pair.Value;
+                throw;
+            }
+            catch (OperationException check) when (check.Code is "RemoteChanged" or "RemoteMissing")
+            {
+                changes = check.Diagnostic?.Changes ?? [new("Availability", "Present", check.Code)];
+            }
+            catch (Exception check) when (check is OperationException or HttpRequestException or IOException)
+            {
+                details = details with { RecheckError = check is OperationException op ? op.Code : check.GetType().Name };
+            }
+            if (changes is { Count: > 0 })
+            {
+                var changed = new OperationException("RemoteChanged", file.RelativePath, ex) { Diagnostic = details with { Changes = changes } };
+                foreach (System.Collections.DictionaryEntry pair in ex.Data) changed.Data[pair.Key] = pair.Value;
+                throw changed;
+            }
+            ex.Diagnostic = details;
+            throw;
+        }
+    }
+    private static OperationException HashMismatch(string path, string stage, FileHashes expected, FileHashes actual)
+    {
+        var useQuickXor = expected.QuickXorHash != actual.QuickXorHash;
+        return new("HashMismatch", path)
+        {
+            Diagnostic = new(stage, expected.Size, actual.Size, ExpectedHash: useQuickXor ? expected.QuickXorHash : expected.Sha256,
+                ActualHash: useQuickXor ? actual.QuickXorHash : actual.Sha256)
+        };
+    }
+
     private static bool Matches(FileHashes h, RemoteFile file) => h.Size == file.Size && (string.IsNullOrEmpty(file.QuickXorHash) || h.QuickXorHash == file.QuickXorHash);
     /// <param name="LibraryId">Lets retention delete a superseded entry only when its library was read completely.</param>
     internal sealed record CacheStamp(string Sha256, string ETag, string? LibraryId = null, string? DriveId = null, string? ItemId = null);

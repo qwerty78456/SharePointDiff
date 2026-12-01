@@ -200,7 +200,8 @@ Nếu giữ một bản local khác biệt, metadata SharePoint mới chỉ là 
 | AccessDenied | Kiểm tra cả quyền tài khoản và delegated permissions của ứng dụng |
 | MetadataIncomplete | Xem cột nào chưa đọc được; chưa cập nhật tệp đó |
 | FileChanged | Local đã đổi hoặc tệp mới xuất hiện sau lúc quét; so sánh lại |
-| RemoteChanged | Bản SharePoint đổi trong khi xử lý; so sánh lại |
+| RemoteChanged | Xem thông tin cũ và mới trong chi tiết lỗi, rồi chọn **So sánh lại tệp này** |
+| DownloadSizeMismatch | Dung lượng bản tải lệch so với thông tin SharePoint. Giữ tệp đang có và xem số byte trong báo cáo |
 | HashMismatch | Không dùng bản tải sai; bản sai được giữ tách biệt khỏi cache hợp lệ |
 | FileIoError | Đóng tài liệu đang mở; kiểm tra quyền ghi và dung lượng |
 | PathCollision / InvalidPath | Kiểm tra tên Unicode, tệp/thư mục trùng tên và tên không hợp lệ trên Windows; công cụ không tự đổi tên |
@@ -261,7 +262,7 @@ $root = 'D:\Mirrors\Engineering'
 
 - Có thể bỏ qua site, thư mục gốc hoặc hồ sơ nếu đã lưu cấu hình dùng chung. Các giá trị truyền trực tiếp chỉ có hiệu lực cho lệnh hiện tại. Có thể dùng cặp --tenant và --client-id thay cho --profile.
 - Lặp --library với ID lấy từ lệnh libraries để chọn thư viện. Mặc định dùng phạm vi đã lưu cho site/thư mục đó hoặc các thư viện tài liệu không ẩn nếu chưa có lựa chọn.
-- Lặp --file hoặc dùng --files-from với tệp UTF-8, mỗi dòng một đường dẫn tương đối có tên thư mục thư viện, ví dụ Docs/Ho so ban giao.pdf. Phạm vi tệp áp dụng cả khi ghi đè tất cả. Lượt so sánh vẫn kiểm kê các thư viện đã chọn.
+- Lặp --file hoặc dùng --files-from với tệp UTF-8, mỗi dòng một đường dẫn tương đối có tên thư mục thư viện, ví dụ Docs/Ho so ban giao.pdf. Phạm vi tệp áp dụng cả khi ghi đè tất cả. CLI chỉ kiểm tra các đường dẫn đã chỉ định. Thêm --full-remote nếu cần kiểm kê đầy đủ các thư viện đã chọn.
 - keep là mặc định và chỉ thêm tệp thiếu. ask hỏi từng tệp khác biệt. selected ghi đè các tệp chỉ định bằng --file hoặc --files-from. all ghi đè mọi khác biệt đủ điều kiện trong phạm vi đã chọn. Tệp chỉ có trên máy được giữ nguyên và mọi bản ghi đè đều được sao lưu trước.
 - compare không tải nội dung tệp. Dùng --rehash-all để đọc lại toàn bộ nội dung trên máy hoặc --full-remote để đọc lại toàn bộ danh sách và metadata SharePoint.
 
@@ -326,7 +327,7 @@ QuickXorHash plus size is used for SharePoint comparison; SHA-256 verifies backu
 Missing files are selected by default. Uncheck large files before applying. Matching local or verified cached bytes are reused without moving the source. The filter affects **Select visible**, but **Replace all differences** covers the entire scanned library scope, including rows hidden by filters.
 
 - **Keep local:** add selected missing files only.
-- **Select files:** add selected missing files and replace selected known differences.
+- **Select files:** add selected missing files and replace selected known differences. Use **Compare this file again** on an error row to refresh it before reviewing the next apply.
 - **Replace all differences:** replace every known size/hash difference and add selected missing files.
 
 Unverified equal-size files, local-only files and errors are excluded from automatic replacement. **Local-only files are never moved or deleted.** Review estimated network and backup sizes, then click **Apply**. Remote writes are never performed.
@@ -411,7 +412,7 @@ $root = 'D:\Mirrors\Engineering'
 .\SharePointDiff.exe apply --plan 'D:\Plans\engineering.json'
 ~~~
 
-Use profile add NAME --tenant ID --client-id GUID to create an Entra profile and profile use NAME to select it. Omit site, root or profile to use saved settings. Repeat --library or --file to limit scope. Use --files-from for a UTF-8 list of paths relative to the mirror. The default keep mode adds missing files only. ask reviews differences one at a time, selected replaces explicit differences, and all replaces all eligible differences in scope. Use apply without --plan to compare and apply in the same sign-in session. The CLI skips saved-plan entries that changed and reports them for review.
+Use profile add NAME --tenant ID --client-id GUID to create an Entra profile and profile use NAME to select it. Omit site, root or profile to use saved settings. Repeat --library to choose libraries. --file and --files-from compare the listed mirror-relative paths directly. Use --full-remote to request a complete inventory. The default keep mode adds missing files only. ask reviews differences one at a time, selected replaces explicit differences, and all replaces all eligible differences in scope. Use apply without --plan to compare and apply in the same sign-in session. The CLI skips saved-plan entries that changed and reports them for review.
 
 Use --non-interactive --format json with a valid saved sign-in for scripts. Redirected input or output also disables prompts and browser sign-in. A FullControl profile is available interactively for one process only. JSON uses stdout and progress uses stderr. Unicode filenames and metadata remain intact. See the exit-code table above. Ctrl+C stops the operation and allows an active commit to finish verification and journaling.
 

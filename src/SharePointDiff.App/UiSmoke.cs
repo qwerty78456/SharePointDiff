@@ -67,6 +67,27 @@ internal static class UiSmoke
             }
             window.CheckOptionsPanel.IsExpanded = false; vm.RehashAllLocal = false; vm.ReadAllRemote = false;
             checks["OptimizationOptionsRelocalizeAndPreserveSelection"] = true;
+
+            var failure = new OperationIssue("DownloadSizeMismatch", "Docs/Size_mismatch.pptx",
+                Diagnostic: new("DownloadHeaders", ExpectedBytes: 112898696, ObservedBytes: 112904447, HttpStatus: 200, BytesRead: 0));
+            var failedRow = new FileRow(new() { RelativePath = failure.Path, Status = DiffStatus.Error, Issue = failure },
+                vm.L, () => (OverwriteMode)vm.ModeIndex, () => { });
+            vm.Rows.Add(failedRow);
+            grid.SelectedItem = failedRow;
+            foreach (int language in new[] { 0, 1 })
+            {
+                vm.LanguageIndex = language;
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                string message = vm.L["ErrorDownloadSizeMismatch"];
+                string size = vm.L.Format("TransferBytes", 112898696, 112904447);
+                if (failedRow.CanSelect || !Descendants<TextBlock>(window).Any(t => t.IsVisible && t.Text.Contains(message) && t.Text.Contains(size)) ||
+                    !Descendants<Button>(window).Any(b => b.IsVisible && (string?)b.Content == vm.L["RecheckFile"]))
+                    throw new InvalidOperationException("Failed-row message, size details, or recheck action did not render");
+                Save(window, Path.Combine(directory, language == 0 ? "vi-transfer-error.png" : "en-transfer-error.png"));
+            }
+            vm.Rows.Remove(failedRow);
+            vm.SelectedRow = first;
+            checks["TransferFailureDetailsRelocalize"] = true;
             var background = vm.BackgroundWorkForSmokeAsync();
             await Task.Delay(150);
             if (!vm.Busy) throw new InvalidOperationException("Background work did not begin");
