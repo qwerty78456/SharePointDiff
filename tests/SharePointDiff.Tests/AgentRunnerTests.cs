@@ -133,7 +133,7 @@ public sealed class SettingsAndStartupTests
         finally { Directory.Delete(dir, true); }
     }
     [Fact]
-    public async Task LoadExistingNeverImportsButLoadImportsFromInjectedRoot()
+    public async Task LegacyConfigRequiresExplicitImport()
     {
         string dir = TempFolder(); string? previous = Environment.GetEnvironmentVariable("SPDIFF_SETTINGS_PATH");
         try
@@ -144,7 +144,7 @@ public sealed class SettingsAndStartupTests
             string importRoot = Path.Combine(dir, "tree", "bin"); Directory.CreateDirectory(importRoot);
             Assert.True(SettingsStore.IsRedirected);
             Assert.Null(SettingsStore.LoadExisting());
-            var imported = SettingsStore.Load(importRoot);
+            var imported = LegacyImport.Preview(Path.Combine(config, "cauhinh.json")).Source;
             Assert.Equal(("https://contoso.sharepoint.com/sites/x", "contoso.onmicrosoft.com"), (imported.SiteUrl, Assert.Single(imported.Profiles).TenantId));
             Assert.Null(SettingsStore.LoadExisting());
             Assert.Equal(Path.Combine(dir, "app", "msal"), SettingsStore.TokenCacheDirectory); Assert.Equal(Path.Combine(dir, "app", "logs"), SettingsStore.LogDirectory);

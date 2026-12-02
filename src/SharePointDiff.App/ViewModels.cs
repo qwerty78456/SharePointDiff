@@ -44,7 +44,7 @@ public sealed class FileRow(DiffEntry entry, LocalizationService l, Func<Overwri
     public static string FormatBytes(long bytes) => bytes >= 1_000_000_000 ? $"{bytes / 1_000_000_000d:0.00} GB" : bytes >= 1_000_000 ? $"{bytes / 1_000_000d:0.0} MB" : bytes >= 1000 ? $"{bytes / 1000d:0.0} KB" : $"{bytes} B";
 }
 
-public sealed class MainViewModel : Observable, IDisposable
+public sealed partial class MainViewModel : Observable, IDisposable
 {
     private const string Graph = "https://graph.microsoft.com";
     /// <summary>Raised after a completed Compare or Apply, so the tray agent can drop a prompt that is now out of date.</summary>
@@ -56,7 +56,7 @@ public sealed class MainViewModel : Observable, IDisposable
     public ICollectionView FilesView { get; }
     public string[] Languages { get; } = ["Tiếng Việt", "English"];
     public bool Demo { get; }
-    private UserSettings settings;
+    private Preferences settings = new();
     private SharePointReader? reader;
     private BrowserAuthentication? session;
     private CancellationTokenSource? cancellation;
@@ -71,21 +71,20 @@ public sealed class MainViewModel : Observable, IDisposable
     private string error = "";
     private Func<string>? errorFormatter;
     private string errorDetail = "";
-    private bool rehashAllLocal, readAllRemote, profileSelectionEdited;
+    private bool rehashAllLocal, readAllRemote;
     private IoStatistics? statistics;
     private readonly IdleVerifier? idle;
     public MainViewModel(bool demo = false)
     {
-        Demo = demo; settings = demo ? new() : SettingsStore.Load();
+        Demo = demo;
+        if (!demo) LoadCatalogs();
         idle = demo ? null : (Application.Current as App)?.IdleChecks;
         if (idle != null) idle.Changed += RefreshIdle;
-        foreach (var p in settings.Profiles) Profiles.Add(p);
-        siteUrl = settings.SiteUrl; localRoot = settings.LocalRoot; profileIndex = Profiles.Count > 0 ? Math.Clamp(settings.SelectedProfile, 0, Profiles.Count - 1) : -1;
         languageIndex = settings.Language == "en-US" ? 1 : 0; L.Switch(languageIndex == 1 ? "en-US" : "vi-VN");
         FilesView = CollectionViewSource.GetDefaultView(Rows); FilesView.Filter = FilterRow;
         ConnectCommand = new(() => RunAsync(ConnectAsync), () => !Busy && !Demo);
         ForgetSignInCommand = new(() => RunAsync(ForgetSignInAsync), () => !Busy && !Demo && ProfileIndex >= 0 && ProfileIndex < Profiles.Count);
-        ScanCommand = new(() => RunAsync(ScanAsync), () => !Busy && connected && Libraries.Any(x => x.Selected));
+        ScanCommand = new(() => RunAsync(ScanAsync), () => !Busy && connected && !scopeNeedsReview && Libraries.Any(x => x.Selected));
         RecheckFileCommand = new(() => RunAsync(RecheckFileAsync), () => !Busy && !Demo && reader != null &&
             scan != null && SelectedRow?.Entry is { Status: DiffStatus.Error, Remote: not null });
         ApplyCommand = new(() => RunAsync(ApplyAsync), () => !Busy && !Demo && scan != null && CurrentPlan.Items.Count > 0);
@@ -100,11 +99,13 @@ public sealed class MainViewModel : Observable, IDisposable
         L.PropertyChanged += (_, _) => RefreshLanguage();
         UseThisCopyCommand = new(UseThisCopy, () => !Busy && CanStartWithWindows && settings.StartWithWindows);
         if (profileIndex >= 0) LoadProfileFields();
+        else if (openedEntry != null) SetLocalizedError(() => L["ChooseMissingProfile"]);
+        ShowCatalogIssues();
         if (demo) LoadDemo();
         RefreshStartup();
     }
-    public string SiteUrl { get => siteUrl; set { if (Set(ref siteUrl, value)) InvalidateConnection(); } }
-    public string LocalRoot { get => localRoot; set { if (Set(ref localRoot, value)) InvalidateConnection(); } }
+    public string SiteUrl { get => siteUrl; set { if (Set(ref siteUrl, value)) { ResetScope(); InvalidateConnection(); } } }
+    public string LocalRoot { get => localRoot; set { if (Set(ref localRoot, value)) { InvalidateConnection(); Raise(nameof(RootHint)); } } }
     public string Filter { get => filter; set { if (Set(ref filter, value)) FilesView.Refresh(); } }
     public bool Busy { get => busy; private set { Set(ref busy, value); Raise(nameof(NotBusy)); UpdateCommands(); } }
     public bool NotBusy => !Busy;
@@ -125,7 +126,7 @@ public sealed class MainViewModel : Observable, IDisposable
     }
     public bool ConnectionExpanded { get => connectionExpanded; set => Set(ref connectionExpanded, value); }
     public int LanguageIndex { get => languageIndex; set { if (Set(ref languageIndex, value)) { string language = value == 1 ? "en-US" : "vi-VN"; L.Switch(language); Persist(s => s.Language = language); } } }
-    public int ProfileIndex { get => profileIndex; set { if (Set(ref profileIndex, value)) { profileSelectionEdited = true; LoadProfileFields(); InvalidateConnection(); } } }
+    public int ProfileIndex { get => profileIndex; set { if (Set(ref profileIndex, value)) { LoadProfileFields(); InvalidateConnection(); } } }
     public string ProfileName { get => profileName; set => Set(ref profileName, value); }
     public string Tenant { get => tenant; set => Set(ref tenant, value); }
     public string Client { get => client; set => Set(ref client, value); }
@@ -196,7 +197,7 @@ public sealed class MainViewModel : Observable, IDisposable
         return StatusFilterIndex switch { 1 => r.Entry.Status == DiffStatus.MissingLocal, 2 => r.Entry.IsDifference, 3 => r.Entry.Status == DiffStatus.LocalOnly, 4 => r.Entry.Status is DiffStatus.Error or DiffStatus.Unverified, 5 => r.Entry.Status == DiffStatus.Match, 6 => locallyChanged.Contains(SafePaths.Key(r.Path)), _ => true };
     }
     private void InvalidateConnection() { connected = false; scan = null; Libraries.Clear(); Rows.Clear(); RefreshPlan(); RefreshStartup(); }
-    private void LoadProfileFields() { if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) return; var p = Profiles[ProfileIndex]; ProfileName = p.Name; Tenant = p.TenantId; Client = p.ClientId; }
+    private void LoadProfileFields() { if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) { ProfileName = Tenant = Client = ""; return; } var p = Profiles[ProfileIndex]; ProfileName = p.Name; Tenant = p.TenantId; Client = p.ClientId; }
     private void AddProfile() { ProfileIndex = -1; ProfileName = ""; Tenant = ""; Client = ""; InvalidateConnection(); }
     private async void SaveProfile()
     {
@@ -208,18 +209,10 @@ public sealed class MainViewModel : Observable, IDisposable
             int i = ProfileIndex;
             var previous = i >= 0 && i < Profiles.Count ? Profiles[i] : null;
             if (!Demo)
-                await SettingsStore.UpdateAsync(current =>
-                {
-                    int index = previous == null ? -1 : current.Profiles.IndexOf(previous);
-                    if (previous != null && index < 0) throw new OperationException("SettingsWrite", SettingsStore.PathName);
-                    if (current.Profiles.Where((_, j) => j != index).Any(x => string.Equals(x.Name, p.Name, StringComparison.OrdinalIgnoreCase)))
-                        throw new OperationException("InvalidProfile", p.Name);
-                    if (index < 0) { index = current.Profiles.Count; current.Profiles.Add(p); }
-                    else current.Profiles[index] = p;
-                    current.SelectedProfile = index;
-                }, importOnFirstUse: true);
+                await CatalogStore.EditAsync<ProfileCatalog>(CatalogStore.ProfilesPath, catalog =>
+                    p = catalog.Save(p, previous, makeDefault: true));
             if (previous != null) Profiles[i] = p; else { Profiles.Add(p); i = Profiles.Count - 1; }
-            profileIndex = i; profileSelectionEdited = false; Raise(nameof(ProfileIndex)); InvalidateConnection(); Error = "";
+            profileIndex = i; Raise(nameof(ProfileIndex)); InvalidateConnection(); Error = "";
         }
         catch (OperationException ex) { SetError(ex); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetError(new OperationException("SettingsWrite", SettingsStore.PathName, ex)); }
@@ -233,9 +226,10 @@ public sealed class MainViewModel : Observable, IDisposable
     private async Task ConnectAsync(CancellationToken ct)
     {
         using var measurements = IoMetrics.Begin("Connect");
-        if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) throw new OperationException("InvalidProfile");
+        if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) throw new OperationException("InvalidProfile", CatalogStore.ProfilesPath);
         string site = SafePaths.SiteUri(SiteUrl).ToString().TrimEnd('/');
-        if (!Directory.Exists(LocalRoot)) throw new OperationException("InvalidRoot");
+        if (!Directory.Exists(LocalRoot)) throw new OperationException("InvalidRoot", LocalRoot);
+        InvalidateConnection();
         var profile = Profiles[ProfileIndex];
         session = BrowserAuthentication.Shared(profile, SettingsStore.TokenCacheDirectory);
         reader?.Dispose(); reader = new(session.Interactive);
@@ -243,30 +237,40 @@ public sealed class MainViewModel : Observable, IDisposable
         // Sign in for both resources first, so the saved sign-in is checked read-only for Graph and SharePoint before anything else.
         await session.SignInAsync([Graph, new Uri(site).GetLeftPart(UriPartial.Authority)], ct);
         var list = await new DiffService(reader).ConnectAsync(site, LocalRoot, ct);
-        // Libraries known from the last Compare keep their tick; new ones start ticked as before.
-        LibrarySelection? previous;
-        try { previous = LibrarySelectionStore.Read(Workspace.DataRootFor(site, LocalRoot)); }
-        catch (OperationException) { previous = null; } // a damaged selection file is rewritten by the next Compare
-        var known = (previous?.Known ?? []).Select(LibrarySelectionStore.Id).ToHashSet();
-        var included = (previous?.Included ?? []).Select(LibrarySelectionStore.Id).ToHashSet();
+        var entry = history.Entries.Find(e => e.Matches(site, LocalRoot, profile.Id));
+        if (entry == null && openedEntry is { } requestedEntry &&
+            (requestedEntry.ProfileId == profile.Id || !Profiles.Any(p => p.Id == requestedEntry.ProfileId)))
+            entry = requestedEntry;
+        if (entry?.Id != openedEntry?.Id) singleLibrary = null;
+        var requested = entry?.Selection(singleLibrary);
+        var included = requested?.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missing = entry?.Missing(list, singleLibrary) ?? [];
+        scopeNeedsReview = missing.Length > 0;
         Libraries.Clear();
         foreach (var library in list)
         {
-            string id = LibrarySelectionStore.Id(library.Id);
-            var row = new LibraryRow(library) { Selected = !known.Contains(id) || included.Contains(id) };
-            row.PropertyChanged += (_, _) => { scan = null; Rows.Clear(); RefreshPlan(); }; Libraries.Add(row);
+            var row = new LibraryRow(library) { Selected = included == null || included.Contains(LibrarySelectionStore.Id(library.Id)) };
+            row.PropertyChanged += (_, _) => { scopeNeedsReview = false; scopeWarning = ""; Raise(nameof(ScopeHint)); scan = null; Rows.Clear(); RefreshPlan(); RefreshStartup(); };
+            Libraries.Add(row);
         }
-        bool saveProfileSelection = profileSelectionEdited;
-        string root = LocalRoot;
-        await SettingsStore.UpdateAsync(current =>
+        connected = true;
+        ConnectionExpanded = scopeNeedsReview;
+        SetStatus("Connected", list.Count, list.Count);
+        openedEntry = null;
+        try
         {
-            current.SiteUrl = site;
-            current.LocalRoot = root;
-            int index = current.Profiles.IndexOf(profile);
-            if (saveProfileSelection && index >= 0) current.SelectedProfile = index;
-        }, ct, importOnFirstUse: true);
-        profileSelectionEdited = false;
-        connected = true; ConnectionExpanded = false; SetStatus("Connected", list.Count, list.Count); UpdateCommands();
+            await CatalogStore.EditAsync<ConnectionHistory>(CatalogStore.HistoryPath, catalog =>
+            {
+                var names = list.Select(l => new HistoryLibrary(LibrarySelectionStore.Id(l.Id), l.Title));
+                openedEntry = catalog.Visit(site, LocalRoot, profile.Id, names, entry?.Included);
+                history = catalog;
+            }, ct);
+        }
+        catch (OperationException ex) when (ex.Code is "SettingsRead" or "SettingsWrite" or "SettingsBusy")
+        { RememberIssue(ex); }
+        scopeWarning = missing.Length == 0 ? "" : string.Join(", ", missing);
+        Raise(nameof(ScopeHint));
+        UpdateCommands();
         // A write-capable app registration still works here, but its sign-in is never kept on disk.
         if (session.PersistenceBlocked)
         {
@@ -276,12 +280,13 @@ public sealed class MainViewModel : Observable, IDisposable
             try { ErrorDetail += Environment.NewLine + PermissionMessages.Save(L, permissions); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ErrorDetail += Environment.NewLine + L["LogWriteFailed"] + ": " + ex.Message; }
         }
+        ShowCatalogIssues();
         RefreshStartup();
         statistics = measurements.Snapshot(); Raise(nameof(IoSummary));
     }
     private async Task ForgetSignInAsync(CancellationToken ct)
     {
-        if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) throw new OperationException("InvalidProfile");
+        if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) throw new OperationException("InvalidProfile", CatalogStore.ProfilesPath);
         await BrowserAuthentication.Shared(Profiles[ProfileIndex], SettingsStore.TokenCacheDirectory).ForgetAsync(ct);
         reader?.Dispose(); reader = null; InvalidateConnection(); ConnectionExpanded = true; SetStatus("SignInForgotten");
     }
@@ -294,11 +299,28 @@ public sealed class MainViewModel : Observable, IDisposable
         scan = await Task.Run(() => new DiffService(reader).ScanAsync(site, root, selected, progress, ct, options: options), ct);
         statistics = scan.Statistics; RehashAllLocal = false; ReadAllRemote = false;
         var workspace = new Workspace(site, root);
-        // A completed Compare is what the logon check reuses: which libraries exist and which are ticked.
+        // Keep the workspace selection for existing CLI callers without a saved connection.
         LibrarySelection? previous;
         try { previous = LibrarySelectionStore.Read(workspace.DataRoot); }
         catch (OperationException) { previous = null; }
-        await LibrarySelectionStore.WriteAsync(workspace, LibrarySelectionStore.Merge(previous, Libraries.Select(x => x.Value), selected, DateTimeOffset.Now), ct);
+        if (scan.Issues.Count == 0 && singleLibrary == null && !agentScope)
+        {
+            await LibrarySelectionStore.WriteAsync(workspace, LibrarySelectionStore.Merge(previous, Libraries.Select(x => x.Value), selected, DateTimeOffset.Now), ct);
+            if (openedEntry is { } entry)
+            {
+                try
+                {
+                    await CatalogStore.EditAsync<ConnectionHistory>(CatalogStore.HistoryPath, catalog =>
+                    {
+                        catalog.SaveGroup(entry.Id, selected.Select(l => LibrarySelectionStore.Id(l.Id)).ToArray());
+                        history = catalog;
+                        openedEntry = catalog.Entries.Find(e => e.Id == entry.Id);
+                    }, ct);
+                }
+                catch (OperationException ex) when (ex.Code is "SettingsRead" or "SettingsWrite" or "SettingsBusy")
+                { RememberIssue(ex); ShowCatalogIssues(); }
+            }
+        }
         var provenance = DiffService.Classify(scan.Entries, await ManifestStore.ReadAllAsync(workspace, ct));
         locallyChanged = provenance.Where(p => p.Value != Provenance.Pristine).Select(p => p.Key).ToHashSet();
         Rows.Clear(); foreach (var e in scan.Entries) Rows.Add(new(e, L, () => (OverwriteMode)ModeIndex, RefreshPlan));
@@ -439,11 +461,11 @@ public sealed class MainViewModel : Observable, IDisposable
     }
     private void SetStatus(string code, int done = 0, int count = 0) { statusCode = code; completed = done; total = count; Raise(nameof(StatusText)); Raise(nameof(ProgressPercent)); Raise(nameof(Indeterminate)); }
     private void RefreshPlan() { if (bulkSelecting) return; Raise(nameof(Estimate)); Raise(nameof(Summary)); Raise(nameof(SummaryStats)); Raise(nameof(HashSummary)); Raise(nameof(RemoteReadSummary)); Raise(nameof(IoSummary)); Raise(nameof(Details)); Raise(nameof(SelectedPath)); Raise(nameof(MetadataItems)); Raise(nameof(SelectedFileError)); Raise(nameof(IdleInfo)); UpdateCommands(); }
-    private void RefreshLanguage() { foreach (var r in Rows) r.RefreshText(); FilesView.Refresh(); Raise(nameof(StatusText)); Raise(nameof(Error)); RefreshPlan(); RefreshStartup(); }
+    private void RefreshLanguage() { foreach (var r in Rows) r.RefreshText(); FilesView.Refresh(); Raise(nameof(StatusText)); Raise(nameof(Error)); Raise(nameof(RootHint)); Raise(nameof(ScopeHint)); RefreshPlan(); RefreshStartup(); }
     // ---- Check at Windows sign-in -------------------------------------------------------------
     public RelayCommand UseThisCopyCommand { get; }
     /// <summary>The logon check needs a completed Compare for this site and folder, real settings, and a sign-in that may be kept on disk.</summary>
-    public bool CanStartWithWindows => !Demo && !SettingsStore.IsRedirected && HasSelection && !PersistenceBlocked && ProfileIndex >= 0 && ProfileIndex < Profiles.Count;
+    public bool CanStartWithWindows => !Demo && !SettingsStore.IsRedirected && HasSelection && openedEntry != null && !PersistenceBlocked && ProfileIndex >= 0 && ProfileIndex < Profiles.Count;
     /// <summary>Turning the option off is always possible; turning it on needs <see cref="CanStartWithWindows"/>.</summary>
     public bool CanToggleStartWithWindows => !Demo && !SettingsStore.IsRedirected && (settings.StartWithWindows || CanStartWithWindows);
     /// <summary>The shared session of the selected profile (the same one the tray agent uses) has seen a token that is not read-only.</summary>
@@ -462,13 +484,30 @@ public sealed class MainViewModel : Observable, IDisposable
         set
         {
             if (value == settings.StartWithWindows || (value && !CanStartWithWindows)) { RefreshStartup(); return; }
-            try { StartupRegistration.Apply(value); settings.StartWithWindows = value; Persist(s => s.StartWithWindows = value); }
-            catch (OperationException ex) { SetError(ex); }
+            var pin = value ? new BackgroundTarget(openedEntry!.Id, Libraries.Where(r => r.Selected).Select(r => LibrarySelectionStore.Id(r.Value.Id)).ToArray()) : null;
+            SetStartupAsync(pin);
             RefreshStartup();
         }
     }
-    public string StartupHint => Demo ? L["StartupDemo"] : SettingsStore.IsRedirected ? L["StartupRedirected"] : PersistenceBlocked ? PermissionMessages.Format(L, BrowserAuthentication.Shared(Profiles[ProfileIndex], SettingsStore.TokenCacheDirectory).PermissionReports)
-        : !HasSelection ? L["StartupNeedsCompare"] : L["StartupHint"];
+    public string StartupHint
+    {
+        get
+        {
+            if (Demo) return L["StartupDemo"];
+            if (SettingsStore.IsRedirected) return L["StartupRedirected"];
+            if (settings.Target is { } target)
+            {
+                var entry = history.Entries.Find(e => e.Id == target.EntryId);
+                if (entry == null) return L["ErrorPinnedHistoryMissing"];
+                var profile = Profiles.FirstOrDefault(p => p.Id == entry.ProfileId);
+                if (profile == null) return L["ErrorPinnedProfileMissing"];
+                var names = target.LibraryIds.Select(id => entry.Libraries.FirstOrDefault(l => l.Id == id)?.Title ?? id);
+                return L.Format("PinnedTarget", entry.Site, entry.Root, profile.Name, string.Join(", ", names));
+            }
+            if (PersistenceBlocked) return PermissionMessages.Format(L, BrowserAuthentication.Shared(Profiles[ProfileIndex], SettingsStore.TokenCacheDirectory).PermissionReports);
+            return L[HasSelection ? "StartupHint" : "StartupNeedsCompare"];
+        }
+    }
     public string StartupWarning
     {
         get
@@ -481,13 +520,21 @@ public sealed class MainViewModel : Observable, IDisposable
             return StartupCommand.IsTemporaryLocation(StartupRegistration.Exe) ? L["StartupTemporaryLocation"] : "";
         }
     }
-    private bool HasSelection
+    private bool HasSelection => connected && scan is { Issues.Count: 0 } && Libraries.Any(l => l.Selected);
+
+    private async void SetStartupAsync(BackgroundTarget? pin)
     {
-        get
+        Busy = true;
+        try
         {
-            try { return File.Exists(Path.Combine(Workspace.DataRootFor(SiteUrl, LocalRoot), LibrarySelectionStore.FileName)); }
-            catch (Exception ex) when (ex is OperationException or ArgumentException or IOException) { return false; }
+            var previous = settings.Target;
+            await SettingsStore.UpdateAsync(p => p.Target = pin);
+            try { StartupRegistration.Apply(pin != null); }
+            catch (OperationException) { await SettingsStore.UpdateAsync(p => p.Target = previous); throw; }
+            settings.Target = pin;
         }
+        catch (OperationException ex) { SetError(ex); }
+        finally { Busy = false; RefreshStartup(); }
     }
     private void UseThisCopy()
     {
@@ -500,10 +547,10 @@ public sealed class MainViewModel : Observable, IDisposable
     }
     private void SelectVisible(bool selected) { bulkSelecting = true; try { foreach (FileRow row in FilesView.Cast<FileRow>().Where(x => x.CanSelect)) row.Selected = selected; } finally { bulkSelecting = false; RefreshPlan(); } }
     private void UpdateCommands() { UseThisCopyCommand?.Update(); ConnectCommand?.Update(); ForgetSignInCommand?.Update(); ScanCommand?.Update(); ApplyCommand?.Update(); RecheckFileCommand?.Update(); CancelCommand?.Update(); BrowseCommand?.Update(); AddProfileCommand?.Update(); SaveProfileCommand?.Update(); SelectVisibleCommand?.Update(); ClearVisibleCommand?.Update(); OpenReportsCommand?.Update(); }
-    private async void Persist(Action<UserSettings> edit)
+    private async void Persist(Action<Preferences> edit)
     {
         if (Demo) return;
-        try { await SettingsStore.UpdateAsync(edit, importOnFirstUse: true); }
+        try { await SettingsStore.UpdateAsync(edit); }
         catch (OperationException ex) { SetError(ex); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetError(new OperationException("SettingsWrite", SettingsStore.PathName, ex)); }
     }
@@ -517,8 +564,16 @@ public sealed class MainViewModel : Observable, IDisposable
         ConnectionExpanded = false; SetStatus("DemoMode"); RefreshPlan();
     }
     /// <summary>Shows a scan made by the logon check ("Details" on the card), in Keep-local mode so nothing is replaced by accident.</summary>
-    public void LoadAgentScan(CheckOutcome outcome, SharePointReader? agentReader)
+    public void LoadAgentScan(CheckOutcome outcome, SharePointReader? agentReader, HistoryEntry? target = null)
     {
+        ResetScope();
+        if (target != null)
+        {
+            ProfileIndex = Profiles.ToList().FindIndex(p => p.Id == target.ProfileId);
+            openedEntry = target;
+            // The agent provides a pinned subset. Its view must never replace the saved group.
+            agentScope = true;
+        }
         siteUrl = outcome.Scan.SiteUrl; localRoot = outcome.Scan.LocalRoot; Raise(nameof(SiteUrl)); Raise(nameof(LocalRoot));
         if (agentReader != null) { reader?.Dispose(); reader = agentReader; }
         Libraries.Clear();

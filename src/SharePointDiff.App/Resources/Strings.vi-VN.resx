@@ -556,4 +556,23 @@ Các quyền đăng nhập cơ bản được phép đi kèm: openid, profile, e
   <data name="ChangedQuickXorHash" xml:space="preserve">
     <value>QuickXorHash</value>
   </data>
+  <data name="History" xml:space="preserve"><value>Lịch sử</value></data>
+  <data name="HistoryEmpty" xml:space="preserve"><value>Chưa có kết nối nào trong lịch sử.</value></data>
+  <data name="RemoveHistory" xml:space="preserve"><value>Xóa khỏi lịch sử</value></data>
+  <data name="HistoryClose" xml:space="preserve"><value>Đóng</value></data>
+  <data name="OpenOneLibrary" xml:space="preserve"><value>Mở riêng thư viện này</value></data>
+  <data name="OpenConnection" xml:space="preserve"><value>Mở kết nối</value></data>
+  <data name="ImportLegacy" xml:space="preserve"><value>Nhập cấu hình cũ</value></data>
+  <data name="ImportPreview" xml:space="preserve"><value>Nhập các hồ sơ sau?&#10;{0}&#10;&#10;Site: {1}&#10;Thư mục: {2}&#10;Số thư viện đã chọn: {3}</value></data>
+  <data name="ErrorImportProfileConflict" xml:space="preserve"><value>Tên hồ sơ đã được dùng cho một ứng dụng Entra khác.</value></data>
+  <data name="MissingFolderHint" xml:space="preserve"><value>Thư mục này không còn ở đường dẫn đã lưu. Hãy chọn lại thư mục.</value></data>
+  <data name="MissingScope" xml:space="preserve"><value>Không tìm thấy các thư viện sau: {0}. Hãy chọn lại thư viện trước khi so sánh.</value></data>
+  <data name="ChooseMissingProfile" xml:space="preserve"><value>Hãy tạo hoặc chọn lại hồ sơ đăng nhập cho kết nối này.</value></data>
+  <data name="ConfirmRepair" xml:space="preserve"><value>Tạo lại tệp {0}? Ứng dụng sẽ sao lưu tệp hiện tại trước.</value></data>
+  <data name="RepairCatalog" xml:space="preserve"><value>Tạo lại {0}</value></data>
+  <data name="CatalogBackup" xml:space="preserve"><value>Đã lưu bản sao tại {0}</value></data>
+  <data name="ErrorPinnedHistoryMissing" xml:space="preserve"><value>Kết nối dùng để kiểm tra nền đã mất. Mở Lịch sử, kết nối lại rồi bật lại kiểm tra khi đăng nhập Windows.</value></data>
+  <data name="ErrorPinnedProfileMissing" xml:space="preserve"><value>Thiếu hồ sơ dùng để kiểm tra nền. Chọn lại hồ sơ và bật lại kiểm tra khi đăng nhập Windows.</value></data>
+  <data name="ErrorPinnedLibraryMissing" xml:space="preserve"><value>Một thư viện đã ghim không còn truy cập được. Chọn lại nhóm thư viện và bật lại kiểm tra nền.</value></data>
+  <data name="PinnedTarget" xml:space="preserve"><value>Đã ghim: {0} • {1} • {2}&#10;Thư viện: {3}</value></data>
 </root>

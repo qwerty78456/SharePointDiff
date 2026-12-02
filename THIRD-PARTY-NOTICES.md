@@ -30,9 +30,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## .NET application host
+## .NET runtime and Windows Desktop runtime
 
-.NET application host 10.0.10 — https://github.com/dotnet/runtime/tree/v10.0.10
+.NET 10 runtime and Windows Desktop runtime — https://github.com/dotnet/runtime and https://github.com/dotnet/wpf
 
 The MIT License (MIT)
 
@@ -58,4 +58,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-The .NET Windows Desktop Runtime is installed separately and is not bundled in this framework-dependent release; it also provides Windows Forms (tray icon), System.Drawing and System.Security.Cryptography.ProtectedData (token cache encryption). Development/test tooling is not included in the application ZIP.
+The Windows x64 executable bundles the .NET and Windows Desktop runtimes. The release copy of this document includes the notices supplied with the runtime pack used for the build.

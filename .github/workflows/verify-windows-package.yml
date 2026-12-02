@@ -1,0 +1,70 @@
+name: Verify standalone Windows package
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        type: string
+      sha256:
+        description: Expected ZIP SHA-256
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  standalone:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage the released executable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$' -or $env:EXPECTED -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid release input' }
+          $name = 'SharePointDiff-' + $env:TAG.Substring(1) + '-win-x64.zip'
+          gh release download $env:TAG --pattern $name --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw 'Release download failed' }
+          $zip = Join-Path $env:RUNNER_TEMP $name
+          if ((Get-FileHash $zip).Hash -ne $env:EXPECTED) { throw 'ZIP hash mismatch' }
+          $folder = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'standalone-app')
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry('SharePointDiff.exe'), (Join-Path $folder 'SharePointDiff.exe'))
+          } finally { $archive.Dispose() }
+      - name: Run WPF and CLI without installed shared frameworks
+        shell: pwsh
+        env:
+          HOST_KIND: ${{ runner.environment }}
+        run: |
+          if ($env:HOST_KIND -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') { throw 'Requires a disposable GitHub Windows runner' }
+          $roots = @("$env:ProgramFiles\dotnet", "${env:ProgramFiles(x86)}\dotnet", $env:DOTNET_ROOT, (Split-Path (Get-Command dotnet).Source)) |
+            Where-Object { $_ } | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') } | Sort-Object -Unique
+          $moved = @{}
+          try {
+            foreach ($root in $roots) {
+              $shared = Join-Path $root 'shared'
+              if (!(Test-Path -LiteralPath $shared)) { continue }
+              if ((Resolve-Path -LiteralPath $shared).Path -ne $shared -or (Get-Item -LiteralPath $shared).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) { throw "Unexpected shared framework location: $shared" }
+              $temporary = Join-Path $root ('shared-test-' + [guid]::NewGuid().ToString('N'))
+              if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($temporary)) -ne $root -or (Test-Path -LiteralPath $temporary)) { throw "Invalid staging location" }
+              [IO.Directory]::Move($shared, $temporary)
+              $moved[$shared] = $temporary
+            }
+            $installed = @(dotnet --list-runtimes)
+            if ($installed.Count) { throw "Shared runtimes still visible: $installed" }
+            Write-Host 'Shared .NET runtimes visible: 0'
+            $exe = Join-Path $env:RUNNER_TEMP 'standalone-app/SharePointDiff.exe'
+            ./scripts/HistorySmoke.ps1 -Exe $exe
+            ./scripts/CliSmoke.ps1 -Exe $exe
+            ./scripts/Smoke.ps1 -Exe $exe -WatchFolder $env:GITHUB_WORKSPACE
+            if ($LASTEXITCODE) { throw 'Desktop smoke failed' }
+          } finally {
+            foreach ($source in $moved.Keys) { [IO.Directory]::Move($moved[$source], $source) }
+          }

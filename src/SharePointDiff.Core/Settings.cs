@@ -30,56 +30,18 @@ public static class SettingsStore
     private const string Variable = "SPDIFF_SETTINGS_PATH";
     /// <summary>True when SPDIFF_SETTINGS_PATH points somewhere else (tests, smoke runs); the startup entry is then never touched.</summary>
     public static bool IsRedirected => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 };
-    public static string PathName => Path.GetFullPath(Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } custom ? custom
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SharePointDiff", "settings.json"));
-    public static string Folder => Path.GetDirectoryName(PathName)!;
+    public static string Folder => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } path
+        ? Path.GetDirectoryName(Path.GetFullPath(path))!
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SharePointDiff");
+    public static string PathName => Path.Combine(Folder, "preferences.json");
     /// <summary>DPAPI-encrypted MSAL caches live next to the settings, so SPDIFF_SETTINGS_PATH redirects them too.</summary>
     public static string TokenCacheDirectory => Path.Combine(Folder, "msal");
     public static string LogDirectory => Path.Combine(Folder, "logs");
-    /// <summary>The main window's load: existing settings, else first-run defaults imported (read-only) from a sibling sp_chuanhoa configuration.</summary>
-    public static UserSettings Load(string? importRoot = null)
-    {
-        try
-        {
-            var existing = JsonFiles.Read<UserSettings>(PathName); if (existing != null) return existing.Normalize();
-            // Import only connection identifiers and folder defaults, never passwords or project content.
-            var dir = new DirectoryInfo(importRoot ?? AppContext.BaseDirectory);
-            for (int i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
-            {
-                string config = Path.Combine(dir.FullName, "sp_chuanhoa", "cauhinh", "cauhinh.json");
-                if (!File.Exists(config)) continue;
-                using var json = JsonDocument.Parse(File.ReadAllText(config)); var r = json.RootElement;
-                return new()
-                {
-                    SiteUrl = r.GetProperty("SiteThat").GetString() ?? "",
-                    LocalRoot = r.GetProperty("ThuMucMau").GetString() ?? "",
-                    Profiles = [new("IVD", r.GetProperty("Tenant").GetString()!, r.GetProperty("ClientId").GetString()!)]
-                };
-            }
-        }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-        { throw new OperationException("SettingsRead", PathName, ex); }
-        return new();
-    }
-    /// <summary>The agent's load: never imports anything; null when the user has not saved settings yet.</summary>
-    public static UserSettings? LoadExisting()
-    {
-        try { return JsonFiles.Read<UserSettings>(PathName)?.Normalize(); }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-        { throw new OperationException("SettingsRead", PathName, ex); }
-    }
-    /// <summary>Read, edit, and replace under one interprocess lease. A window's previous settings snapshot is not a write base.</summary>
-    public static async Task UpdateAsync(Action<UserSettings> edit, CancellationToken ct = default, bool importOnFirstUse = false)
-    {
-        string path = PathName;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var lease = await AcquireWriteLeaseAsync(path + ".lock", ct);
-        var current = (importOnFirstUse ? Load() : LoadExisting()) ?? new();
-        edit(current);
-        await JsonFiles.WriteAsync(path, current.Normalize(), ct);
-    }
+    public static Preferences? LoadExisting() => CatalogStore.Read<Preferences>(PathName);
+    public static Task UpdateAsync(Action<Preferences> edit, CancellationToken ct = default) =>
+        CatalogStore.EditAsync(PathName, edit, ct);
 
-    private static async Task<FileStream> AcquireWriteLeaseAsync(string path, CancellationToken ct)
+    internal static async Task<FileStream> AcquireWriteLeaseAsync(string path, CancellationToken ct)
     {
         for (int attempt = 0; ; attempt++)
         {

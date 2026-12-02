@@ -45,7 +45,14 @@ try {
 
     [IO.File]::Move($temporary, $destination)
     $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
-    [IO.File]::WriteAllText((Join-Path $output 'SHA256SUMS.txt'), "$hash  $name`r`n", [Text.UTF8Encoding]::new($false))
+    $standalone = Join-Path $output 'SharePointDiff.exe'
+    Copy-Item -LiteralPath (Join-Path $published 'SharePointDiff.exe') -Destination $standalone
+    $exeHash = (Get-FileHash -LiteralPath $standalone -Algorithm SHA256).Hash.ToLowerInvariant()
+    $encoding = [Text.UTF8Encoding]::new($false)
+    $newline = [Environment]::NewLine
+    [IO.File]::WriteAllText((Join-Path $output 'SHA256SUMS.txt'), "$hash  $name$newline$exeHash  SharePointDiff.exe$newline", $encoding)
+    $sizes = "EXE $((Get-Item $standalone).Length) bytes | ZIP $((Get-Item $destination).Length) bytes"
+    [IO.File]::WriteAllText((Join-Path $output 'RELEASE.md'), (Get-Content -LiteralPath $notes -Raw) + "$newline$sizes$newline", $encoding)
     Write-Output $destination
     Write-Output (Join-Path $output 'SHA256SUMS.txt')
 } finally {

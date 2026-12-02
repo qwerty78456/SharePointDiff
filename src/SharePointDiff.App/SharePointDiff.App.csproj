@@ -11,10 +11,10 @@
     <AssemblyName>SharePointDiff</AssemblyName>
     <RootNamespace>SharePointDiff.App</RootNamespace>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>false</SelfContained>
+    <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>1.3.2</Version>
+    <Version>1.4.0</Version>
   </PropertyGroup>
   <!-- Keep WPF names unambiguous: WinForms/Drawing types are used through the Forms and Drawing aliases. -->
   <ItemGroup><Using Remove="System.Windows.Forms" /><Using Remove="System.Drawing" /></ItemGroup>

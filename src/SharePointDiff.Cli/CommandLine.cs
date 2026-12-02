@@ -81,11 +81,11 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
     private async Task<Result> ProfileAsync(Arguments args, CancellationToken ct)
     {
         stage = "Read profiles";
-        target = SettingsStore.PathName;
+        target = CatalogStore.ProfilesPath;
         if (args.ProfileCommand == "list")
         {
-            var settings = SettingsStore.LoadExisting() ?? new();
-            var profiles = settings.Profiles.Select((p, i) => new { profile = p, isDefault = i == settings.SelectedProfile }).ToArray();
+            var settings = CatalogStore.Profiles();
+            var profiles = settings.Profiles.Select((p, i) => new { profile = p, isDefault = p.Id == settings.DefaultId }).ToArray();
             if (!args.Json)
             {
                 foreach (var p in profiles)
@@ -99,19 +99,18 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         string name = args.Name!.Trim();
         var add = args.ProfileCommand == "add" ? MakeProfile(name, args.Get("--tenant")!, args.Get("--client-id")!) : null;
         ConnectionProfile? changed = null;
-        await SettingsStore.UpdateAsync(current =>
+        await CatalogStore.EditAsync<ProfileCatalog>(CatalogStore.ProfilesPath, current =>
         {
             if (add != null)
             {
                 if (current.Profiles.Any(p => SameName(p.Name, name)))
                     throw Arguments.Invalid("A profile with that name already exists.", name);
-                current.Profiles.Add(add);
-                changed = add;
+                changed = current.Save(add);
             }
             else
             {
                 changed = FindProfile(current, name);
-                current.SelectedProfile = current.Profiles.IndexOf(changed);
+                current.DefaultId = changed.Id;
             }
         }, ct);
         return new(0, changed, add != null ? $"Profile added: {name}" : $"Default profile: {name}");
@@ -131,16 +130,16 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
             saved = SavedPlan.Read(target);
         }
         target = SettingsStore.PathName;
-        bool explicitConnection = args.Has("--site") && args.Has("--root") && args.Has("--tenant");
-        var settings = saved != null || explicitConnection ? new UserSettings() : SettingsStore.LoadExisting() ?? new();
-        string site = DiffService.NormalizeSite(saved?.Site ?? args.Get("--site") ?? settings.SiteUrl);
-        string rootOption = saved?.Root ?? args.Get("--root") ?? settings.LocalRoot;
-        if (string.IsNullOrWhiteSpace(rootOption)) throw new OperationException("InvalidRoot", SettingsStore.PathName);
+        var recent = saved == null && (!args.Has("--site") || !args.Has("--root"))
+            ? CatalogStore.History().Entries.FirstOrDefault() : null;
+        string site = DiffService.NormalizeSite(saved?.Site ?? args.Get("--site") ?? recent?.Site ?? "");
+        string rootOption = saved?.Root ?? args.Get("--root") ?? recent?.Root ?? "";
+        if (string.IsNullOrWhiteSpace(rootOption)) throw new OperationException("InvalidRoot", CatalogStore.HistoryPath);
         string root = Path.TrimEndingDirectorySeparator(FullPath(rootOption));
         target = root;
         if (!Directory.Exists(root)) throw new OperationException("InvalidRoot", root);
-        var profile = saved?.Profile ?? ResolveProfile(args, settings);
-        profile = MakeProfile(profile.Name, profile.TenantId, profile.ClientId);
+        var profile = saved?.Profile ?? ResolveProfile(args);
+        profile = MakeProfile(profile.Name, profile.TenantId, profile.ClientId) with { Id = profile.Id };
         var savePath = args.Get("--save-plan") is { } path ? FullPath(path) : null;
         if (savePath != null && (savePath.Equals(root, StringComparison.OrdinalIgnoreCase) ||
             savePath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
@@ -173,13 +172,28 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         stage = "List libraries";
         var service = new DiffService(session.Reader);
         var listed = await service.ConnectAsync(site, root, ct);
+        HistoryEntry? historyEntry = null;
+        if (saved == null && profile.Id != Guid.Empty)
+        {
+            try
+            {
+                await CatalogStore.EditAsync<ConnectionHistory>(CatalogStore.HistoryPath, history =>
+                {
+                    var names = listed.Select(l => new HistoryLibrary(LibrarySelectionStore.Id(l.Id), l.Title));
+                    historyEntry = history.Visit(site, root, profile.Id, names);
+                }, ct);
+            }
+            catch (OperationException ex) when ((args.Command == "libraries" || args.Has("--library")) &&
+                ex.Code is "SettingsRead" or "SettingsWrite" or "SettingsBusy")
+            { Line(diagnostics, $"History unavailable: {ex.ItemPath} ({ex.GetBaseException().Message})"); }
+        }
         if (args.Command == "libraries")
         {
             if (!args.Json) PrintLibraries(listed);
             return new(0, new { site, root, libraries = listed });
         }
         var issues = new List<OperationIssue>();
-        var libraries = ChooseLibraries(listed, site, root, args, saved, issues);
+        var libraries = ChooseLibraries(listed, site, root, args, saved, issues, historyEntry);
         if (!args.Json) PrintLibraries(libraries);
         if (libraries.Length == 0 && saved != null)
         {
@@ -198,6 +212,9 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
                 options: new(args.Has("--rehash-all"), args.Has("--full-remote")));
         reportDirectory = scan.ReportDirectory;
         issues.AddRange(scan.Issues);
+        if (historyEntry != null && requestedFiles == null && issues.Count == 0 && args.Command == "compare")
+            await CatalogStore.EditAsync<ConnectionHistory>(CatalogStore.HistoryPath, history =>
+                history.SaveGroup(historyEntry.Id, libraries.Select(l => LibrarySelectionStore.Id(l.Id)).ToArray()), ct);
         var entries = saved == null ? FilterEntries(scan.Entries, requestedFiles) : scan.Entries;
         var skipped = new List<OperationIssue>();
         SyncPlan plan;
@@ -353,7 +370,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
     }
 
     private static LibraryInfo[] ChooseLibraries(IReadOnlyList<LibraryInfo> listed, string site, string root, Arguments args,
-        SavedPlan? saved, List<OperationIssue> issues)
+        SavedPlan? saved, List<OperationIssue> issues, HistoryEntry? historyEntry)
     {
         if (saved != null)
         {
@@ -370,7 +387,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         }
         bool explicitLibraries = args.Has("--library");
         var ids = explicitLibraries ? args.Values("--library") :
-            LibrarySelectionStore.Read(Workspace.DataRootFor(site, root))?.Included;
+            historyEntry?.Included ?? LibrarySelectionStore.Read(Workspace.DataRootFor(site, root))?.Included;
         if (ids == null)
         {
             if (listed.Count == 0) throw new OperationException("NoLibrariesSelected", site);
@@ -378,6 +395,8 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         }
         var keys = ids.Select(LibrarySelectionStore.Id).ToHashSet();
         var available = listed.Where(x => keys.Remove(LibrarySelectionStore.Id(x.Id))).ToArray();
+        if (historyEntry?.Included != null && !explicitLibraries && keys.Count > 0)
+            throw Arguments.Invalid("Saved libraries are unavailable. Choose the current scope with --library.", string.Join(", ", keys));
         foreach (string key in keys)
         {
             if (explicitLibraries) throw Arguments.Invalid("Library ID is not available at this site.", key);
@@ -462,15 +481,16 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         }
     }
 
-    private static ConnectionProfile ResolveProfile(Arguments args, UserSettings settings)
+    private static ConnectionProfile ResolveProfile(Arguments args)
     {
         if (args.Get("--tenant") is { } tenant) return MakeProfile("Command line", tenant, args.Get("--client-id")!);
+        var settings = CatalogStore.Profiles();
         if (args.Get("--profile") is { } name) return FindProfile(settings, name);
-        if (settings.Profiles.Count == 0) throw new OperationException("InvalidProfile", SettingsStore.PathName);
-        return settings.Profiles[settings.SelectedProfile];
+        var wanted = settings.DefaultId;
+        return settings.Profiles.Find(p => p.Id == wanted) ?? throw new OperationException("InvalidProfile", CatalogStore.ProfilesPath);
     }
 
-    private static ConnectionProfile FindProfile(UserSettings settings, string name)
+    private static ConnectionProfile FindProfile(ProfileCatalog settings, string name)
     {
         // Old settings may contain duplicates. Never guess between credentials.
         var matches = settings.Profiles.Where(p => SameName(p.Name, name)).Take(2).ToArray();
@@ -506,7 +526,9 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
             catch (Exception writeError) when (writeError is IOException or UnauthorizedAccessException)
             { logError = $"Could not write diagnostic log in {SettingsStore.LogDirectory} ({writeError.GetType().Name})."; }
         }
-        return new(code, operation, path, ex is CliInputException ? ex.Message : Explain(code), log, logError);
+        string reason = ex is CliInputException ? ex.Message : Explain(code);
+        if (code is "SettingsRead" or "SettingsWrite" && ex.InnerException != null) reason += " " + ex.GetBaseException().Message;
+        return new(code, operation, path, reason, log, logError);
     }
 
     private static int ExitFor(Exception ex) => ex switch

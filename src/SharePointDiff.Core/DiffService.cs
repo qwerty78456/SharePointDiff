@@ -201,18 +201,22 @@ public sealed partial class DiffService(IRemoteReader remote)
         return list;
     }
     /// <summary>The logon check: read-only towards the mirror. Fails before any hashing when the selection is missing or sign-in fails.</summary>
-    public async Task<CheckOutcome> CheckAsync(string site, string root, IProgress<OperationProgress>? progress, CancellationToken ct)
+    public async Task<CheckOutcome> CheckAsync(string site, string root, IProgress<OperationProgress>? progress, CancellationToken ct, string[]? pinnedIds = null, string[]? knownIds = null)
     {
         // A blank folder in hand-edited settings is a configuration problem, not a crash.
         if (string.IsNullOrWhiteSpace(root)) throw new OperationException("InvalidRoot");
         site = NormalizeSite(site); root = Path.GetFullPath(root);
         // Gate first, without creating any folder: only a mirror the user has compared in the main window is checked.
-        var selection = LibrarySelectionStore.Read(Workspace.DataRootFor(site, root)) ?? throw new OperationException("AgentNotReady", root);
+        var selection = pinnedIds == null
+            ? LibrarySelectionStore.Read(Workspace.DataRootFor(site, root)) ?? throw new OperationException("AgentNotReady", root)
+            : new LibrarySelection(knownIds ?? pinnedIds, pinnedIds, DateTimeOffset.UtcNow);
         var listed = await ConnectAsync(site, root, ct);
         var known = selection.Known.Select(LibrarySelectionStore.Id).ToHashSet();
         var included = selection.Included.Select(LibrarySelectionStore.Id).ToHashSet();
         var libraries = listed.Where(l => included.Contains(LibrarySelectionStore.Id(l.Id))).ToArray();
         var fresh = listed.Where(l => !known.Contains(LibrarySelectionStore.Id(l.Id))).ToArray();
+        if (pinnedIds != null && libraries.Length != included.Count)
+            throw new OperationException("PinnedLibraryMissing", string.Join(", ", included.Except(libraries.Select(l => LibrarySelectionStore.Id(l.Id)))));
         if (libraries.Length == 0) throw new OperationException("NoLibrariesSelected", root);
         var scan = await ScanAsync(site, root, libraries, progress, ct, report: false, options: new(Background: true));
         var workspace = new Workspace(site, root);

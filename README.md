@@ -23,7 +23,7 @@ Thư viện đi kèm / Bundled dependencies: [Third-party notices](THIRD-PARTY-N
 
 ### 1. Chạy ứng dụng
 
-Yêu cầu Windows x64 và **.NET 10 Windows Desktop Runtime**. Visual Studio không cần thiết khi chạy bản phát hành. Máy đã có .NET 10 Desktop Runtime thì không phải cài thêm Python, PowerShell, PnP.PowerShell hoặc trình biên dịch.
+Chạy trên Windows x64. Từ 1.4.0, EXE đã có sẵn .NET 10 Desktop Runtime. Bạn có thể chép riêng EXE sang máy mới để mở giao diện hoặc dùng CLI.
 
 Tải ZIP Windows x64 từ [GitHub Releases](https://github.com/qwerty78456/SharePointDiff/releases), giải nén toàn bộ rồi mở `SharePointDiff.exe` trong thư mục vừa giải nén. Nếu build từ mã nguồn, tệp nằm ở `publish\win-x64\SharePointDiff.exe`. Có thể tạo shortcut tới tệp này theo cách thông thường của Windows.
 
@@ -50,7 +50,7 @@ Nếu app đang có `AllSites.FullControl` (toàn quyền, có thể thêm/sửa
 
 Ứng dụng dùng MSAL.NET và trình duyệt hệ thống, hỗ trợ MFA. Không dùng device-code login, không yêu cầu tắt Security Defaults và không tự đăng ký ứng dụng hay cấp quyền. Một Client ID chỉ dùng được tại tenant nơi nó được đăng ký hoặc chấp thuận phù hợp.
 
-Nếu chạy trong cùng cây công cụ với `sp_chuanhoa\cauhinh\cauhinh.json`, lần đầu ứng dụng có thể đọc Tenant, Client ID, site và thư mục mặc định từ cấu hình có sẵn. Tệp cấu hình gốc không bị sửa. Nếu không có cấu hình đó, tạo hồ sơ mới trong giao diện.
+Để lấy cấu hình từ 1.3.2, mở **Lịch sử → Nhập cấu hình cũ**, chọn tệp (thường là %LOCALAPPDATA%\SharePointDiff\settings.json), xem trước các hồ sơ, site và thư mục rồi xác nhận. Cũng có thể chọn trực tiếp sp_chuanhoa\cauhinh\cauhinh.json. Bản 1.3.2 lưu được một kết nối gần nhất. Nếu còn danh sách thư viện trong thư mục dữ liệu của kết nối, chương trình nhập cả các ID đã chọn. Nhập lại cùng tệp sẽ giữ một mục cho mỗi kết nối.
 
 ### 3. Kết nối một site
 
@@ -61,11 +61,23 @@ Nếu chạy trong cùng cây công cụ với `sp_chuanhoa\cauhinh\cauhinh.json
 5. Bấm **Kết nối** và hoàn tất đăng nhập Microsoft. Tài khoản phải có quyền vào site; có thể cần hai lượt cấp token cho Graph và SharePoint, dùng cùng phiên đăng nhập.
 6. Chọn các thư viện cần đối chiếu. Thư viện tài liệu không ẩn được chọn mặc định. Sau kết nối, phần cấu hình thu gọn để nhường chỗ cho bảng.
 
-Hồ sơ và ngôn ngữ được lưu tại `%LOCALAPPDATA%\SharePointDiff\settings.json`. Tệp này chỉ chứa thông tin cấu hình, không chứa mật khẩu hay token.
+### Lịch sử, hồ sơ và chuyển máy
+
+Mở **Lịch sử** cạnh ô site. Chọn một kết nối rồi bấm **Mở kết nối** để lấy lại cả nhóm thư viện. Hoặc mở rộng dòng, chọn một thư viện rồi bấm **Mở riêng thư viện này**. Kiểm tra site, thư mục và hồ sơ, sau đó bấm **Kết nối**. Nếu mất quyền truy cập, giao diện hiện tên thư viện cần chọn lại. **Xóa khỏi lịch sử** chỉ xóa dòng kết nối.
+
+Trong File Explorer, nhập **%LOCALAPPDATA%\SharePointDiff**. Các bản EXE dùng chung thư mục này theo tài khoản Windows.
+
+| Tệp cần sao lưu | Công dụng | Khi mất tệp |
+|---|---|---|
+| history.json | Site, thư mục, mã hồ sơ và nhóm thư viện | Nhập kết nối mới hoặc phục hồi tệp. Hồ sơ vẫn chọn được. |
+| profiles.json | Mã hồ sơ, tên, Tenant ID, Client ID và hồ sơ mặc định cho CLI | Lịch sử vẫn mở được. Khôi phục tệp để giữ đúng mã hồ sơ, hoặc tạo hồ sơ rồi chọn lại. |
+| preferences.json | Ngôn ngữ, tùy chọn và kết nối đã ghim cho tác vụ nền | Chọn lại các tùy chọn và bật lại tác vụ nền khi cần. |
+
+Để chuyển máy, đóng ứng dụng ở hai máy (kể cả biểu tượng dưới khay), sao lưu các tệp hiện có ở máy đích rồi chép history.json và profiles.json vào thư mục trên. Mở EXE, chọn lại đường dẫn nếu thư mục đã chuyển chỗ và đăng nhập Microsoft trên máy mới. Để bắt đầu trống, chuyển cả hai tệp ra chỗ khác khi ứng dụng đã đóng. Nếu JSON hỏng, mở **Lịch sử → Tạo lại** ở tệp báo lỗi. Sau khi xác nhận, ứng dụng lưu bản .bak trước khi ghi tệp trống. Nếu lỗi do quyền truy cập, sửa quyền cho đường dẫn hiển thị rồi mở lại ứng dụng.
 
 Phiên đăng nhập Microsoft (token cache của MSAL) được lưu **mã hoá DPAPI theo tài khoản Windows hiện tại** trong `%LOCALAPPDATA%\SharePointDiff\msal\`, để lần sau và khi kiểm tra nền không phải đăng nhập lại. Tài khoản Windows khác không giải mã được; chương trình nào chạy dưới chính tài khoản Windows của bạn thì giải mã được. Mật khẩu không bao giờ được lưu. Bấm **Quên đăng nhập** để xoá phiên đã lưu của hồ sơ đang chọn. Token có quyền ghi không bao giờ được giữ trên đĩa.
 
-Cấu hình mẫu có hai tenant ở [`samples/settings.example.json`](samples/settings.example.json). Các Client ID trong mẫu là giá trị giả: thay bằng ID được cấp cho từng tenant, URL site và thư mục có thật. Có thể tạo hồ sơ bằng giao diện; nếu chỉnh JSON thủ công, đóng ứng dụng và sao lưu cấu hình hiện tại trước khi chỉnh. `SelectedProfile` là chỉ số bắt đầu từ `0`; `Language` nhận `vi-VN` hoặc `en-US`.
+Có thể dùng mẫu hai tenant samples/settings.example.json để thử chức năng nhập cấu hình cũ. Thay các giá trị mẫu trước khi kết nối.
 
 ### 4. So sánh
 
@@ -141,7 +153,7 @@ Với thư mục local `D:\Mirror`, dữ liệu đi kèm mặc định nằm ở
 ```text
 Mirror_SPDiff/<site-id-hash>/
   library-mappings.json         # ID thư viện -> tên thư mục local ổn định
-  library-selection.json        # Thư viện đã thấy/đã chọn ở lần So sánh gần nhất (dùng cho kiểm tra nền)
+  library-selection.json        # Thư viện đã thấy/đã chọn ở lần So sánh gần nhất cho workspace
   backup-sequence.json          # Bộ đếm thứ tự sao lưu
   remote-snapshot.json          # Metadata SharePoint ở lần quét
   installed-manifest.json       # Phiên bản 2; cập nhật từ nhật ký hoàn tất
@@ -223,7 +235,7 @@ Tuỳ chọn **Kiểm tra thay đổi khi đăng nhập Windows** trong phần K
 - **Cách chạy:**
   1. Ứng dụng tự đăng ký mục `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`"<exe>" --agent`); không cần quyền admin, không dùng Windows Service.
   2. Sau khoảng 60 giây, agent chờ mạng (tối đa 15 phút) và lấy token đã lưu.
-  3. Agent quét **chỉ các thư viện đã chọn ở lần So sánh gần nhất**, ưu tiên thấp. Thư viện mới xuất hiện sau đó chưa được kiểm tra cho tới khi bạn So sánh lại.
+  3. Agent quét **chỉ các thư viện đã ghim khi bật kiểm tra nền**, ưu tiên thấp. Để đổi site hoặc nhóm thư viện đã ghim, tắt tùy chọn, so sánh nhóm mới rồi bật lại.
   4. Lỗi tạm thời được thử lại trong 60 phút. Agent không kiểm tra lại khi mở khoá hay thức dậy từ Sleep; dùng **Kiểm tra ngay** trong menu khay.
 - **Thẻ thông báo** (góc dưới phải) hiện:
   - số tệp mới và tệp cập nhật kèm dung lượng;
@@ -300,7 +312,7 @@ JSON gồm một kết quả trên stdout, có schemaVersion, exitCode, data, er
 
 ### Requirements and launch
 
-Windows x64 with **.NET 10 Windows Desktop Runtime**. Download the Windows x64 ZIP from [GitHub Releases](https://github.com/qwerty78456/SharePointDiff/releases), extract all files and open `SharePointDiff.exe`. Source builds place it in `publish\win-x64`. No Python, PowerShell, PnP module or Visual Studio is required at runtime. The language selector switches between Vietnamese and English immediately and remembers the choice.
+Windows x64. The EXE includes the .NET 10 Desktop Runtime. Download the Windows x64 ZIP from [GitHub Releases](https://github.com/qwerty78456/SharePointDiff/releases), extract all files and open `SharePointDiff.exe`. Source builds place it in `publish\win-x64`. No Python, PowerShell, PnP module or Visual Studio is required at runtime. The language selector switches between Vietnamese and English immediately and remembers the choice.
 
 `SHA256SUMS.txt` contains the ZIP checksum. Optionally verify it with `Get-FileHash -Algorithm SHA256 <ZIP-path>`; this is not required to run the app.
 
@@ -312,9 +324,17 @@ Windows x64 with **.NET 10 Windows Desktop Runtime**. Download the Windows x64 Z
 4. The registered public desktop application needs `http://localhost` redirect, delegated Graph `Sites.Read.All` and SharePoint `AllSites.Read`, with consent according to your organization. No client secret is used.
 5. Click **Connect**, complete Microsoft browser sign-in/MFA, then select document libraries.
 
-Settings are stored in `%LOCALAPPDATA%\SharePointDiff\settings.json` (no passwords or tokens). The Microsoft sign-in (MSAL token cache) is saved **encrypted with DPAPI for the current Windows user** in `%LOCALAPPDATA%\SharePointDiff\msal\`, so later runs and the background check need no new sign-in; other Windows accounts cannot decrypt it, programs running as your own account can. **Forget sign-in** removes it. Use a dedicated **read-only** Entra app. A sign-in is saved only when **every** scope in the token is a known read-only scope (such as `Sites.Read.All`, `AllSites.Read`, `User.Read`). Anything else means the sign-in is never kept on disk, checking at Windows sign-in is unavailable and the app shows `WriteScopedApp`. Examples are write scopes (a PnP app with `AllSites.FullControl`) and per-site grants such as `Sites.Selected` whose level the token does not show. Connect checks both the Graph and the SharePoint token first and keeps nothing on disk unless both pass. A compatible existing `sp_chuanhoa` configuration can be imported without modifying it. Each tenant uses its own connection profile. No security policy or application permission is changed by this program.
+### History, profiles and moving to another PC
 
-See [`samples/settings.example.json`](samples/settings.example.json) for two tenant profiles. Replace all example IDs, the site URL and local path with your own values. Prefer editing profiles in the UI; close the application and back up existing settings before editing JSON manually. `SelectedProfile` is zero-based; `Language` accepts `vi-VN` or `en-US`.
+Open **History** beside the site address. Choose **Open connection** to restore a group or expand a connection and choose **Open this library only**. Click **Connect** when ready. Library IDs survive renames. If a selected library is unavailable, review the selection before comparing. Removing a history entry affects only the list.
+
+Open **%LOCALAPPDATA%\SharePointDiff** in Explorer. All copies of the EXE under this Windows account share these files. **history.json** stores connections and library selections. **profiles.json** stores profile IDs, names, tenant/client IDs and the CLI default. **preferences.json** stores language and the pinned background check. A missing history starts with a blank site and folder. A missing profile file leaves history available and prompts for a profile. With both missing, the desktop opens empty and CLI help works.
+
+To move PCs, close the application and tray process, back up existing files on the destination, then copy history.json and profiles.json into the new account's configuration folder. Choose the current mirror path and sign in on the new PC. For a damaged JSON file, **History → Recreate** saves a .bak copy first. For access errors, check the displayed path and permissions. To migrate from 1.3.2, use **History → Import old settings**, select settings.json or cauhinh.json, review the preview, then confirm. The importer can recover the last connection and its library selection. Repeating the import preserves existing entries.
+
+The Microsoft sign-in (MSAL token cache) is saved **encrypted with DPAPI for the current Windows user** in `%LOCALAPPDATA%\SharePointDiff\msal\`, so later runs and the background check need no new sign-in; other Windows accounts cannot decrypt it, programs running as your own account can. **Forget sign-in** removes it. Use a dedicated **read-only** Entra app. A sign-in is saved only when **every** scope in the token is a known read-only scope (such as `Sites.Read.All`, `AllSites.Read`, `User.Read`). Anything else means the sign-in is never kept on disk, checking at Windows sign-in is unavailable and the app shows `WriteScopedApp`. Examples are write scopes (a PnP app with `AllSites.FullControl`) and per-site grants such as `Sites.Selected` whose level the token does not show. Connect checks both the Graph and the SharePoint token first and keeps nothing on disk unless both pass. A compatible existing `sp_chuanhoa` configuration can be imported without modifying it. Each tenant uses its own connection profile. No security policy or application permission is changed by this program.
+
+The two-tenant sample in samples/settings.example.json uses the legacy import format. Replace the example values before connecting.
 
 Permission warnings list the actual granted scopes for Graph and SharePoint, the required read permissions and every rejected scope. Opaque tokens are reported as unverified, not incorrectly labelled as write permissions. The audit records permission names only, never access or refresh tokens. Changing the UI language also updates an error that is already displayed.
 
@@ -377,7 +397,7 @@ The **Check for changes when I sign in to Windows** option keeps a local copy re
 
 1. The app registers its own `HKCU\...\CurrentVersion\Run` entry (`"<exe>" --agent`): no admin rights, no Windows service.
 2. About 60 s after sign-in the tray agent waits for the network (up to 15 min) and uses the saved sign-in.
-3. It scans, at low priority, only the libraries ticked at the last Compare; libraries added later are left out until the next Compare. Transient failures are retried for up to 60 min.
+3. It scans, at low priority, only the libraries pinned when you enabled the check. To change the target, turn the check off, compare the new group, then enable it again. Transient failures are retried for up to 60 min.
 4. It does not re-check on unlock or resume from Sleep; use **Check now** in the tray menu.
 
 The card (bottom-right) shows:
@@ -424,10 +444,10 @@ Mở `SharePointDiff.sln` trong Visual Studio 2026 hoặc dùng .NET SDK 10:
 dotnet restore SharePointDiff.sln
 dotnet build SharePointDiff.sln -c Release --no-restore
 dotnet test tests\SharePointDiff.Tests -c Release --no-build
-dotnet publish src\SharePointDiff.App -c Release -r win-x64 --self-contained false -o publish\win-x64
+dotnet publish src\SharePointDiff.App -c Release -r win-x64 --self-contained true -o publish\win-x64
 ```
 
-Các gói NuGet được ghim phiên bản. Bản publish gom ứng dụng thành một `.exe` và dùng .NET 10 Desktop Runtime đã cài. Không bật trimming cho WPF.
+Các gói NuGet được ghim phiên bản. Bản publish gom ứng dụng thành một `.exe` có sẵn .NET 10 Desktop Runtime. Không bật trimming cho WPF.
 
 Có thể chạy `scripts\Publish.ps1` bằng PowerShell 7 để restore theo lockfile, build, kiểm thử và publish trong một lượt. Xem [báo cáo kiểm chứng / verification report](docs/Verification.md) để biết kết quả và phạm vi đã thử.
 

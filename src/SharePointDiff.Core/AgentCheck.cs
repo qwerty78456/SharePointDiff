@@ -32,7 +32,7 @@ public sealed class AgentCheckRunner(IRemoteReader remote, INetworkProbe probe, 
     private static readonly string[] NotConfiguredCodes = ["AgentNotReady", "InvalidSite", "InvalidRoot", "InvalidProfile", "NoLibrariesSelected", "LinkBlocked", "OutsideRoot"];
     private static readonly string[] TransientCodes = ["AuthNetworkFailed", "RequestTimeout", "ServiceUnavailable", "WorkspaceBusy"];
     private static readonly string[] TransientLibraryCodes = ["ReadLibraryFailed", "IncompleteInventory", "RequestTimeout", "ServiceUnavailable"];
-    public async Task<AgentCheckResult> RunAsync(string site, string root, bool userInitiated, IProgress<OperationProgress>? progress, CancellationToken ct)
+    public async Task<AgentCheckResult> RunAsync(string site, string root, bool userInitiated, IProgress<OperationProgress>? progress, CancellationToken ct, string[]? pinnedIds = null, string[]? knownIds = null)
     {
         long started = time.GetTimestamp();
         TimeSpan budget = userInitiated ? ManualBudget : LogonBudget, networkDeadline = userInitiated ? ManualNetworkDeadline : LogonNetworkDeadline;
@@ -51,7 +51,7 @@ public sealed class AgentCheckRunner(IRemoteReader remote, INetworkProbe probe, 
             try
             {
                 if (remote is SharePointReader http) http.RetryWaitBudget = budget - time.GetElapsedTime(started);
-                var outcome = await new DiffService(remote).CheckAsync(site, root, progress, ct);
+                var outcome = await new DiffService(remote).CheckAsync(site, root, progress, ct, pinnedIds, knownIds);
                 var included = outcome.Libraries.Select(l => l.Title).ToHashSet();
                 bool partial = outcome.Scan.Issues.Any(i => TransientLibraryCodes.Contains(i.Code) && included.Contains(i.Path));
                 if (partial && CanRetry()) { await Task.Delay(Backoff[attempt - 1], time, ct); continue; }

@@ -4,6 +4,8 @@ namespace SharePointDiff.App;
 
 public partial class MainWindow : Window
 {
+    private void ShowHistory(object sender, RoutedEventArgs e) => new HistoryWindow((MainViewModel)DataContext) { Owner = this }.ShowDialog();
+
     public MainWindow(MainViewModel vm)
     {
         InitializeComponent(); DataContext = vm;

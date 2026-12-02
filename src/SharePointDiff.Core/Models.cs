@@ -4,7 +4,7 @@ namespace SharePointDiff.Core;
 
 public enum DiffStatus { Match, MissingLocal, DifferentSize, DifferentHash, LocalOnly, Unverified, Error }
 public enum OverwriteMode { KeepLocal, Selected, AllDifferences }
-public sealed record ConnectionProfile(string Name, string TenantId, string ClientId);
+public sealed record ConnectionProfile(string Name, string TenantId, string ClientId, Guid Id = default);
 public sealed record LibraryInfo(string Id, string DriveId, string Title, string RootUrl, string LocalFolder, int ItemCount);
 public sealed record FileHashes(long Size, string QuickXorHash, string Sha256);
 public enum HashBasis { Fresh, Saved }

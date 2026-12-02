@@ -34,7 +34,7 @@ try {
     Assert-Check ($LASTEXITCODE -eq 0) 'create a second profile'
     & $exePath profile use Other | Out-Null
     Assert-Check ($LASTEXITCODE -eq 0) 'choose a default profile'
-    $profilesFile = Join-Path $run 'profiles.json'
+    $profilesFile = Join-Path $run 'profile-list-output.json'
     & $exePath profile list --format json > $profilesFile
     $raw = Get-Content -LiteralPath $profilesFile -Raw
     $listed = $raw | ConvertFrom-Json -AsHashtable

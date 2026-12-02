@@ -128,7 +128,8 @@ internal sealed class TrayAgent : IDisposable
     private readonly HttpClient probeClient = new() { Timeout = Timeout.InfiniteTimeSpan };
     private Drawing.Icon normalIcon, attentionIcon;
     private CancellationTokenSource? delay, work;
-    private UserSettings? settings;
+    private Preferences? settings;
+    private HistoryEntry? targetEntry;
     private BrowserAuthentication? session;
     private SharePointReader? reader;
     private ProcessMode? background;
@@ -229,7 +230,8 @@ internal sealed class TrayAgent : IDisposable
     {
         settings = SettingsStore.LoadExisting() ?? throw new OperationException("AgentNotReady", SettingsStore.PathName);
         L.Switch(settings.Language);
-        var profile = settings.Profiles.ElementAtOrDefault(settings.SelectedProfile) ?? throw new OperationException("InvalidProfile");
+        var (entry, profile) = CatalogStore.Resolve(settings.Target);
+        targetEntry = entry;
         var shared = BrowserAuthentication.Shared(profile, SettingsStore.TokenCacheDirectory);
         if (!ReferenceEquals(shared, session) || reader == null) { reader?.Dispose(); reader = new SharePointReader(shared.Background); session = shared; }
     }
@@ -243,12 +245,12 @@ internal sealed class TrayAgent : IDisposable
             EnsureSession();
             var runner = new AgentCheckRunner(reader!, new NetworkAvailabilityProbe(), TimeProvider.System);
             var currentSettings = settings ?? throw new OperationException("AgentNotReady", SettingsStore.PathName);
-            var progress = Progress(); string site = currentSettings.SiteUrl, root = currentSettings.LocalRoot;
+            var progress = Progress(); string site = targetEntry!.Site, root = targetEntry.Root;
             SetTooltip(L["TrayCheckingStart"]);
             // Background priority only while nobody is working in the main window.
             if (!userInitiated && !app.Windows.OfType<MainWindow>().Any()) background = new ProcessMode();
             AgentCheckResult result;
-            try { result = await Task.Run(() => runner.RunAsync(site, root, userInitiated, progress, token), token); }
+            try { result = await Task.Run(() => runner.RunAsync(site, root, userInitiated, progress, token, currentSettings.Target!.LibraryIds, targetEntry.Libraries.Select(l => l.Id).ToArray()), token); }
             finally { background?.Dispose(); background = null; }
             if (disposed) return;
             if (session!.PersistenceBlocked) { WriteLog(result with { State = AgentState.NotConfigured, Code = "WriteScopedApp" }); State = AgentState.NotConfigured; SetIcon(true); SetTooltip(L["TrayProblem"]); ShowProblem("WriteScopedApp"); }
@@ -296,7 +298,7 @@ internal sealed class TrayAgent : IDisposable
         try
         {
             EnsureSession();
-            string authority = new Uri(DiffService.NormalizeSite(settings!.SiteUrl)).GetLeftPart(UriPartial.Authority);
+            string authority = new Uri(DiffService.NormalizeSite(targetEntry!.Site)).GetLeftPart(UriPartial.Authority);
             await session!.SignInAsync([Graph, authority], token); // the only interactive path; always a user's click
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { busy = false; return; }
@@ -314,6 +316,10 @@ internal sealed class TrayAgent : IDisposable
         try
         {
             if ((app as App)?.IdleChecks is { } idle) await idle.PauseAsync();
+            var pin = SettingsStore.LoadExisting()?.Target;
+            var (entry, _) = CatalogStore.Resolve(pin);
+            if (entry.Id != targetEntry?.Id || !pin!.LibraryIds.ToHashSet().SetEquals(outcome.Libraries.Select(l => LibrarySelectionStore.Id(l.Id))))
+                throw new OperationException("AgentNotReady", SettingsStore.PathName);
             var plan = DiffService.SyncAll(outcome.Scan.Entries);
             await ReportWriter.WriteScanAsync(new Workspace(outcome.Scan.SiteUrl, outcome.Scan.LocalRoot), outcome.Scan, token);
             Card?.ShowProgress(); SetTooltip(L["TraySyncing"]);
@@ -392,11 +398,11 @@ internal sealed class TrayAgent : IDisposable
             {
                 var vm = new MainViewModel(demo);
                 vm.WorkspaceChanged += OnWorkspaceChanged;
-                if (outcome != null) vm.LoadAgentScan(outcome, demo || session == null ? null : new SharePointReader(session.Interactive));
+                if (outcome != null) vm.LoadAgentScan(outcome, demo || session == null ? null : new SharePointReader(session.Interactive), targetEntry);
                 window = new MainWindow(vm);
             }
             else if (outcome != null && window.DataContext is MainViewModel { Busy: false } open)
-                open.LoadAgentScan(outcome, demo || session == null ? null : new SharePointReader(session.Interactive));
+                open.LoadAgentScan(outcome, demo || session == null ? null : new SharePointReader(session.Interactive), targetEntry);
         }
         catch (Exception ex) when (ex is OperationException or IOException or UnauthorizedAccessException)
         { TrySave(ex, "AgentOpen"); ShowProblem(ex is OperationException op ? op.Code : "FileIoError"); return null; }

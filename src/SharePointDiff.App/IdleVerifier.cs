@@ -43,10 +43,12 @@ internal sealed class IdleVerifier : IDisposable
         try
         {
             var settings = SettingsStore.LoadExisting();
-            if (settings is not { IdleVerification: true } || string.IsNullOrWhiteSpace(settings.LocalRoot) || !Directory.Exists(settings.LocalRoot)) return;
-            string data = Workspace.DataRootFor(settings.SiteUrl, settings.LocalRoot);
+            if (settings is { IdleVerification: false }) return;
+            var recent = CatalogStore.History().Entries.FirstOrDefault();
+            if (recent == null || !Directory.Exists(recent.Root)) return;
+            string data = Workspace.DataRootFor(recent.Site, recent.Root);
             if (!File.Exists(Path.Combine(data, "local-hash-cache.json"))) return;
-            var workspace = new Workspace(settings.SiteUrl, settings.LocalRoot);
+            var workspace = new Workspace(recent.Site, recent.Root);
             cancellation?.Dispose(); cancellation = new(); var token = cancellation.Token;
             LastError = null;
             running = Task.Run(() => LocalScrubber.RunAsync(workspace, () => IdleTime() < TimeSpan.FromMinutes(5), token), token);

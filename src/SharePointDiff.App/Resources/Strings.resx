@@ -556,4 +556,23 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="ChangedQuickXorHash" xml:space="preserve">
     <value>QuickXorHash</value>
   </data>
+  <data name="History" xml:space="preserve"><value>History</value></data>
+  <data name="HistoryEmpty" xml:space="preserve"><value>No connections in history yet.</value></data>
+  <data name="RemoveHistory" xml:space="preserve"><value>Remove from history</value></data>
+  <data name="HistoryClose" xml:space="preserve"><value>Close</value></data>
+  <data name="OpenOneLibrary" xml:space="preserve"><value>Open this library only</value></data>
+  <data name="OpenConnection" xml:space="preserve"><value>Open connection</value></data>
+  <data name="ImportLegacy" xml:space="preserve"><value>Import old settings</value></data>
+  <data name="ImportPreview" xml:space="preserve"><value>Import these profiles?&#10;{0}&#10;&#10;Site: {1}&#10;Folder: {2}&#10;Selected libraries: {3}</value></data>
+  <data name="ErrorImportProfileConflict" xml:space="preserve"><value>This profile name is already used for another Entra registration.</value></data>
+  <data name="MissingFolderHint" xml:space="preserve"><value>This folder is unavailable. Choose its current location.</value></data>
+  <data name="MissingScope" xml:space="preserve"><value>Unavailable libraries: {0}. Select the libraries again before comparing.</value></data>
+  <data name="ChooseMissingProfile" xml:space="preserve"><value>Create or choose a sign-in profile for this connection.</value></data>
+  <data name="ConfirmRepair" xml:space="preserve"><value>Recreate {0}? A backup of the current file will be saved first.</value></data>
+  <data name="RepairCatalog" xml:space="preserve"><value>Recreate {0}</value></data>
+  <data name="CatalogBackup" xml:space="preserve"><value>Backup saved to {0}</value></data>
+  <data name="ErrorPinnedHistoryMissing" xml:space="preserve"><value>The connection used for background checks is missing. Reconnect and enable the sign-in check again.</value></data>
+  <data name="ErrorPinnedProfileMissing" xml:space="preserve"><value>The pinned sign-in profile is missing. Choose a profile and enable the sign-in check again.</value></data>
+  <data name="ErrorPinnedLibraryMissing" xml:space="preserve"><value>A pinned library is unavailable. Select the libraries and enable the sign-in check again.</value></data>
+  <data name="PinnedTarget" xml:space="preserve"><value>Pinned: {0} • {1} • {2}&#10;Libraries: {3}</value></data>
 </root>

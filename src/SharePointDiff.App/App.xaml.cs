@@ -65,12 +65,13 @@ public partial class App : Application
             else tray.StartAtLogon();
             return;
         }
+        var requests = !demo && smokeDirectory != null ? new HistorySmoke.HttpCounter() : null;
         var model = new MainViewModel(demo);
         var window = new MainWindow(model); MainWindow = window;
         // Signing out during an Apply: stop, and give a committed replacement a few seconds to verify and record.
         SessionEnding += (_, _) => { if (model.Busy) model.CancelCommand.Execute(null); CommitGate.WaitIdle(TimeSpan.FromSeconds(4)); };
         instance?.OnActivate(Dispatcher, () => { window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate(); });
-        if (smokeDirectory != null) window.Loaded += async (_, _) => { bool passed = await UiSmoke.RunAsync(window, model, smokeDirectory); Shutdown(passed && !HasFatalError ? 0 : 3); };
+        if (smokeDirectory != null) window.Loaded += async (_, _) => { bool passed = demo ? await UiSmoke.RunAsync(window, model, smokeDirectory) : await HistorySmoke.RunAsync(window, model, smokeDirectory, requests!); requests?.Dispose(); Shutdown(passed && !HasFatalError ? 0 : 3); };
         window.Show();
         if (fatalSmoke) Dispatcher.BeginInvoke(new Action(() => throw new InvalidOperationException("FATAL_SMOKE: deliberate diagnostic test; application must terminate with exit code 1.")));
     }

@@ -1,5 +1,13 @@
 # Verification / Báo cáo kiểm chứng
 
+## 1.4.0 — Configuration and standalone Windows release
+
+- 226 automated tests passed. Coverage includes four independent catalog states, a legacy file and session folder on disk, idempotent manual import, schema or JSON errors, exclusive locks, a read-only file, recovery backups, concurrent writers, folder/site/profile separation, profile renaming, and missing pinned libraries.
+- The Windows desktop smoke starts the published EXE from a directory containing only that file. It opens History with each catalog absent, present or damaged, expands a connection, selects an individual library and checks that Compare still requires a connection. The HTTP event counter observed zero requests during these checks. A desktop profile save and a separate CLI process both persisted their edits while contending for the same lock.
+- The WPF smoke switches between Vietnamese and English, tests the 10,000-row view and tray. CLI smoke covers PowerShell, CMD, ASCII output and Unicode profile names. All test connections use synthetic data.
+- The manual GitHub Actions workflow **Verify standalone Windows package** checks the SHA-256 of the release ZIP and extracts only its EXE. It runs the three smoke scripts on a fresh Windows runner with the machine-wide shared .NET frameworks temporarily removed from the runtime lookup directories. Check the run for the corresponding release tag and ZIP hash.
+
+
 ## 1.3.1 — Phân trang metadata SharePoint
 
 Đã tái hiện lỗi của 1.3.0 bằng REST giả lập. Lượt đầu đọc items theo bộ chọn thư viện có dấu nháy. Liên kết sang trang hai dùng %27 cho cùng dấu nháy. Bản cũ từ chối đường dẫn này ở PagesAsync, trước khi gửi yêu cầu đọc trang hai.
