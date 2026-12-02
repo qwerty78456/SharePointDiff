@@ -61,9 +61,11 @@ jobs:
             if ($installed.Count) { throw "Shared runtimes still visible: $installed" }
             Write-Host 'Shared .NET runtimes visible: 0'
             $exe = Join-Path $env:RUNNER_TEMP 'standalone-app/SharePointDiff.exe'
-            ./scripts/HistorySmoke.ps1 -Exe $exe
-            ./scripts/CliSmoke.ps1 -Exe $exe
-            ./scripts/Smoke.ps1 -Exe $exe -WatchFolder $env:GITHUB_WORKSPACE
+            pwsh -NoProfile -File ./scripts/HistorySmoke.ps1 -Exe $exe
+            if ($LASTEXITCODE) { throw 'History smoke failed' }
+            pwsh -NoProfile -File ./scripts/CliSmoke.ps1 -Exe $exe
+            if ($LASTEXITCODE) { throw 'CLI smoke failed' }
+            pwsh -NoProfile -File ./scripts/Smoke.ps1 -Exe $exe -WatchFolder $env:GITHUB_WORKSPACE
             if ($LASTEXITCODE) { throw 'Desktop smoke failed' }
           } finally {
             foreach ($source in $moved.Keys) { [IO.Directory]::Move($moved[$source], $source) }
