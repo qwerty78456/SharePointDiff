@@ -8,6 +8,8 @@
 
 Thư viện đi kèm / Bundled dependencies: [Third-party notices](THIRD-PARTY-NOTICES.md).
 
+Bản vá 1.4.1 / Patch 1.4.1: [Ghi chú song ngữ / Bilingual release notes](docs/releases/v1.4.1.md) · [Changelog](https://github.com/qwerty78456/SharePointDiff/blob/main/CHANGELOG.md).
+
 Ứng dụng Windows **C# / WPF / .NET 10**, giao diện **Tiếng Việt và English**, để đối chiếu thư mục local với SharePoint Online bằng hash, tải tệp thiếu và thay các bản khác biệt theo lựa chọn của người dùng.
 
 **Chỉ đọc SharePoint. Không upload, sửa metadata trên site, xoá hoặc di chuyển tệp chỉ có ở local. Mọi lần ghi đè local đều có bản sao lưu đã kiểm tra SHA-256.**
@@ -25,7 +27,7 @@ Thư viện đi kèm / Bundled dependencies: [Third-party notices](THIRD-PARTY-N
 
 Chạy trên Windows x64. Từ 1.4.0, EXE đã có sẵn .NET 10 Desktop Runtime. Bạn có thể chép riêng EXE sang máy mới để mở giao diện hoặc dùng CLI.
 
-Tải ZIP Windows x64 từ [GitHub Releases](https://github.com/qwerty78456/SharePointDiff/releases), giải nén toàn bộ rồi mở `SharePointDiff.exe` trong thư mục vừa giải nén. Nếu build từ mã nguồn, tệp nằm ở `publish\win-x64\SharePointDiff.exe`. Có thể tạo shortcut tới tệp này theo cách thông thường của Windows.
+Tải ZIP Windows x64 hoặc EXE đứng riêng từ [GitHub Releases](https://github.com/qwerty78456/SharePointDiff/releases). Nếu tải ZIP, giải nén rồi mở `SharePointDiff.exe`. Trong PowerShell, chạy `Get-FileHash -Algorithm SHA256 -LiteralPath .\SharePointDiff.exe` và đối chiếu mã trong `SHA256SUMS.txt`. Với ZIP, dùng tên ZIP trong lệnh. Nếu build từ mã nguồn, EXE nằm ở `publish\win-x64\SharePointDiff.exe`.
 
 Tệp `SHA256SUMS.txt` cạnh bản tải ghi SHA-256 của ZIP. Có thể đối chiếu bằng `Get-FileHash -Algorithm SHA256 <đường-dẫn-ZIP>`; thao tác kiểm tra này là tuỳ chọn và không cần thiết để chạy ứng dụng.
 
@@ -77,7 +79,7 @@ Trong File Explorer, nhập **%LOCALAPPDATA%\SharePointDiff**. Các bản EXE d�
 
 Phiên đăng nhập Microsoft (token cache của MSAL) được lưu **mã hoá DPAPI theo tài khoản Windows hiện tại** trong `%LOCALAPPDATA%\SharePointDiff\msal\`, để lần sau và khi kiểm tra nền không phải đăng nhập lại. Tài khoản Windows khác không giải mã được; chương trình nào chạy dưới chính tài khoản Windows của bạn thì giải mã được. Mật khẩu không bao giờ được lưu. Bấm **Quên đăng nhập** để xoá phiên đã lưu của hồ sơ đang chọn. Token có quyền ghi không bao giờ được giữ trên đĩa.
 
-Có thể dùng mẫu hai tenant samples/settings.example.json để thử chức năng nhập cấu hình cũ. Thay các giá trị mẫu trước khi kết nối.
+Có thể dùng [mẫu cấu hình đời cũ](samples/settings.example.json) để thử chức năng nhập hai hồ sơ. Với workspace mới, tạo hồ sơ trong **Lịch sử** hoặc bằng lệnh `profile add`. Thay các giá trị mẫu trước khi kết nối.
 
 ### 4. So sánh
 
@@ -153,6 +155,7 @@ Với thư mục local `D:\Mirror`, dữ liệu đi kèm mặc định nằm ở
 ```text
 Mirror_SPDiff/<site-id-hash>/
   library-mappings.json         # ID thư viện -> tên thư mục local ổn định
+  library-mapping-warnings.json # Dấu vết thư mục cũ đã tìm thấy cho các ánh xạ hiện tại
   library-selection.json        # Thư viện đã thấy/đã chọn ở lần So sánh gần nhất cho workspace
   backup-sequence.json          # Bộ đếm thứ tự sao lưu
   remote-snapshot.json          # Metadata SharePoint ở lần quét
@@ -179,6 +182,14 @@ Mirror_SPDiff/<site-id-hash>/
 ```
 
 Các tệp trong `runs/` xuất hiện tuỳ loại tác vụ: quét tạo bộ `scan`, cập nhật tạo bộ `plan/results/backups`. Tệp `Mirror_SPDiff/mirror.lock` ngăn hai lượt quét/đồng bộ chạy cùng lúc trên một thư mục (lỗi `WorkspaceBusy`).
+
+**Kiểm tra ánh xạ thư mục sau khi nâng cấp lên 1.4.1.** Mỗi ID thư viện giữ thư mục đã lưu, kể cả khi thư viện tạm vắng hoặc đổi tên. Nếu hai ID cùng yêu cầu một thư mục, kết nối dừng với lỗi `LibraryFolderCollision` và nêu hai ID. Cảnh báo thư mục cũ xuất hiện khi có dấu vết cùng site và cùng ID trong manifest, trạng thái delta hoặc báo cáo quét gần đây. Cảnh báo vẫn cho phép So sánh và Đồng bộ. Xem chi tiết trên giao diện, trong `library-mapping-warnings.json` hoặc trường `mappingWarnings` của kết quả CLI JSON.
+
+1. Nếu có cảnh báo hoặc xung đột, xác nhận ID thư viện trên SharePoint và kiểm tra nội dung trong các thư mục được nêu. Đóng ứng dụng và tác vụ khay, rồi sao lưu `library-mappings.json` trước khi sửa.
+2. Trong tệp ánh xạ ở workspace của site đó, đặt giá trị của đúng ID thành tên thư mục đã xác nhận. Mỗi giá trị là một tên thư mục ngay dưới thư mục gốc, chẳng hạn `"Documents"`. Mỗi thư mục chỉ thuộc về một ID. Có thể chạy lệnh `libraries` để đối chiếu tên, ID và thư mục sau khi sửa.
+3. Kết nối lại, chạy **So sánh** và kiểm tra đường dẫn đích trước khi áp dụng thay đổi. Nếu không còn dấu vết, hãy đối chiếu với bản sao lưu hoặc kiểm tra trực tiếp trên SharePoint trước khi quyết định.
+
+**Bản kiểm kê từ xa.** Nếu lỗi ghi hoặc hủy quét làm trạng thái delta mới hơn `remote-snapshot.json`, lần quét thường tiếp theo sẽ cập nhật tệp từ dữ liệu delta. Bản kiểm kê của lượt quét chưa đầy đủ vẫn lưu lỗi đã gặp. Lần quét đầy đủ thành công sẽ thay thế bản đó, kể cả khi delta trả về danh sách thay đổi trống.
 
 Quy tắc dọn (chỉ chạy cuối một lượt Thực hiện/Đồng bộ hoàn tất, không bị huỷ hay dừng):
 
@@ -209,6 +220,7 @@ Nếu giữ một bản local khác biệt, metadata SharePoint mới chỉ là 
 | Lỗi | Cách xử lý |
 |---|---|
 | AuthenticationFailed / AADSTS | Kiểm tra tenant, Client ID, redirect URI, tài khoản, MFA và quyền được cấp; không tắt chính sách bảo mật |
+| LibraryFolderCollision / LibraryMappingsInvalid | Kiểm tra ID và thư mục được báo. Sao lưu rồi sửa `library-mappings.json` theo mục 6 |
 | AccessDenied | Kiểm tra cả quyền tài khoản và delegated permissions của ứng dụng |
 | MetadataIncomplete | Xem cột nào chưa đọc được; chưa cập nhật tệp đó |
 | FileChanged | Local đã đổi hoặc tệp mới xuất hiện sau lúc quét; so sánh lại |
@@ -312,7 +324,7 @@ JSON gồm một kết quả trên stdout, có schemaVersion, exitCode, data, er
 
 ### Requirements and launch
 
-Windows x64. The EXE includes the .NET 10 Desktop Runtime. Download the Windows x64 ZIP from [GitHub Releases](https://github.com/qwerty78456/SharePointDiff/releases), extract all files and open `SharePointDiff.exe`. Source builds place it in `publish\win-x64`. No Python, PowerShell, PnP module or Visual Studio is required at runtime. The language selector switches between Vietnamese and English immediately and remembers the choice.
+Windows x64. The EXE includes the .NET 10 Desktop Runtime. Download the ZIP or standalone EXE from [GitHub Releases](https://github.com/qwerty78456/SharePointDiff/releases). If you downloaded the ZIP, extract it and open `SharePointDiff.exe`. To verify the download in PowerShell, run `Get-FileHash -Algorithm SHA256 -LiteralPath .\SharePointDiff.exe` and compare it with `SHA256SUMS.txt`. Use the ZIP filename to verify the archive. Source builds place the EXE in `publish\win-x64`. The language selector switches between Vietnamese and English and remembers the choice.
 
 `SHA256SUMS.txt` contains the ZIP checksum. Optionally verify it with `Get-FileHash -Algorithm SHA256 <ZIP-path>`; this is not required to run the app.
 
@@ -334,7 +346,7 @@ To move PCs, close the application and tray process, back up existing files on t
 
 The Microsoft sign-in (MSAL token cache) is saved **encrypted with DPAPI for the current Windows user** in `%LOCALAPPDATA%\SharePointDiff\msal\`, so later runs and the background check need no new sign-in; other Windows accounts cannot decrypt it, programs running as your own account can. **Forget sign-in** removes it. Use a dedicated **read-only** Entra app. A sign-in is saved only when **every** scope in the token is a known read-only scope (such as `Sites.Read.All`, `AllSites.Read`, `User.Read`). Anything else means the sign-in is never kept on disk, checking at Windows sign-in is unavailable and the app shows `WriteScopedApp`. Examples are write scopes (a PnP app with `AllSites.FullControl`) and per-site grants such as `Sites.Selected` whose level the token does not show. Connect checks both the Graph and the SharePoint token first and keeps nothing on disk unless both pass. A compatible existing `sp_chuanhoa` configuration can be imported without modifying it. Each tenant uses its own connection profile. No security policy or application permission is changed by this program.
 
-The two-tenant sample in samples/settings.example.json uses the legacy import format. Replace the example values before connecting.
+The [two-profile sample](samples/settings.example.json) uses the legacy import format. For a new workspace, create a profile from **History** or with `profile add`. Replace the example values before connecting.
 
 Permission warnings list the actual granted scopes for Graph and SharePoint, the required read permissions and every rejected scope. Opaque tokens are reported as unverified, not incorrectly labelled as write permissions. The audit records permission names only, never access or refresh tokens. Changing the UI language also updates an error that is already displayed.
 
@@ -355,6 +367,14 @@ Unverified equal-size files, local-only files and errors are excluded from autom
 ### Backups, metadata and reports
 
 For `D:\Mirror`, application data is placed in the sibling `D:\Mirror_SPDiff\<site-hash>`; `D:\Mirror_SPDiff\mirror.lock` keeps two scans/syncs off the same folder (`WorkspaceBusy`). Each run has JSON/CSV reports. Every replacement requires a verified backup under `runs/<run>/backups/<original-path>`, described by `runs/<run>/backup-meta/<id>.json`.
+
+**Library folders in 1.4.1.** Each library ID keeps its saved folder while it is unavailable or after its title changes. If two IDs claim a folder, Connect stops with `LibraryFolderCollision` and names both IDs. `LibraryMappingsInvalid` means the existing mapping file needs examination. If the app finds evidence of a different previous folder, it shows a warning and still allows Compare and Sync. The warning is also recorded in `library-mapping-warnings.json` and reported in CLI JSON as `mappingWarnings`.
+
+1. Confirm the library ID on SharePoint and compare the folders named in the warning. Close the main window and tray agent, then back up the workspace's `library-mappings.json`.
+2. Set the value for that ID to the confirmed folder name, such as `"Documents"`. A value is a single folder name beneath the mirror root. Each folder can belong to one ID. Run `libraries` to check the mapping.
+3. Reconnect and run **Compare**. Review the destination paths before applying changes.
+
+**Remote inventory in 1.4.1.** A regular Compare repairs `remote-snapshot.json` after a write failure or cancellation leaves it behind the saved delta state. Partial scans record the inventory they read and any issues. The next successful scan replaces that file even when the delta feeds report no new changes.
 
 Retention runs only at the end of a complete, uncancelled Apply or Sync:
 
@@ -451,7 +471,9 @@ Các gói NuGet được ghim phiên bản. Bản publish gom ứng dụng thàn
 
 Có thể chạy `scripts\Publish.ps1` bằng PowerShell 7 để restore theo lockfile, build, kiểm thử và publish trong một lượt. Xem [báo cáo kiểm chứng / verification report](docs/Verification.md) để biết kết quả và phạm vi đã thử.
 
-Chạy `scripts\Package.ps1` bằng PowerShell 7 để build, chạy kiểm thử và tạo ZIP cùng SHA-256 trong `dist\v<version>`. Script chỉ đóng gói danh sách tệp phát hành xác định sẵn, kiểm tra số mục và hash executable trong ZIP; không tự đăng lên GitHub. `dist` không được đưa vào Git.
+Chạy `scripts\Package.ps1` bằng PowerShell 7 để build, chạy kiểm thử và tạo ZIP, EXE đứng riêng cùng `SHA256SUMS.txt` trong `dist\v<version>`. Script lấy ghi chú từ `docs/releases/v<version>.md`, kiểm tra số mục trong ZIP và đối chiếu SHA-256 của EXE trong ZIP. Tệp trong `dist` là đầu ra phát hành.
+
+Use `scripts/Package.ps1` in PowerShell 7 to restore from the lockfiles, build, test and create the ZIP, standalone EXE and checksum file in `dist/v<version>`. It uses the matching release notes and verifies the executable inside the ZIP. The GitHub workflow **Verify standalone Windows package** checks the published ZIP hash and runs the smoke suites on a Windows runner without shared .NET runtimes visible.
 
 Bộ kiểm thử có thêm tiến trình thử riêng `SharePointDiff.Probe`, tự kết thúc cưỡng bức tại sáu mốc sao lưu/ghi đè/nhật ký/checkpoint để thử mở lại; không đóng tiến trình của người dùng. Thử nén HTTP dùng máy chủ TCP cục bộ, không tốn data internet.
 

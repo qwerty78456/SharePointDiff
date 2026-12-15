@@ -42,6 +42,20 @@ internal static class AgentSmoke
                 UiSmoke.Save(card, Path.Combine(directory, file));
             }
             UiSmoke.Save(card, Path.Combine(directory, "card-en-150.png"), 1.5);
+            var mappingWarning = new LibraryMappingWarning("library-a", "Engineering", "Engineering", ["Previous folder"]);
+            var warned = outcome with { MappingWarnings = [mappingWarning] };
+            agent.RenderForSmoke(new(AgentState.Pending, warned, null, null, TimeSpan.Zero, 1, TimeSpan.Zero));
+            foreach (string culture in new[] { "vi-VN", "en-US" })
+            {
+                agent.L.Switch(culture);
+                await IdleAsync(app);
+                Require(MainViewModel.FormatMappingWarning(agent.L, mappingWarning).Contains("Previous folder"), "mapping warning missing historical folder");
+                var area = SystemParameters.WorkArea;
+                Require(card.Top >= area.Top && card.Top + card.ActualHeight <= area.Bottom + 1, "mapping warning exceeds the work area");
+            }
+            agent.RenderForSmoke(new(AgentState.Failed, null, "LibraryFolderCollision", "Engineering (library-a, library-b)", TimeSpan.Zero, 1, TimeSpan.Zero));
+            Require(agent.Pending == null && agent.ProblemText("LibraryFolderCollision").Contains("library-b"), "mapping conflict retained a stale plan or omitted its IDs");
+            checks["MappingConflictClearsPendingAndNamesIds"] = true;
             checks["CardFitsWorkArea"] = true;
             checks["AllKeysResolved"] = MissingKeys().ToArray(); Require(MissingKeys().Count == 0, "unresolved resource keys");
             checks["TooltipsFit"] = TooltipsFit(agent.L); checks["BalloonsFit"] = BalloonsFit(agent.L);
@@ -68,8 +82,9 @@ internal static class AgentSmoke
                 UiSmoke.Save(permissionCard, Path.Combine(directory, "card-permissions-" + culture + ".png"));
             }
             checks["PermissionCardNamesScopesAndFits"] = true;
-            var window = agent.OpenMain(outcome) ?? throw new InvalidOperationException("Details did not open a window"); await IdleAsync(app);
+            var window = agent.OpenMain(warned) ?? throw new InvalidOperationException("Details did not open a window"); await IdleAsync(app);
             var vm = (MainViewModel)window.DataContext;
+            Require(vm.MappingWarningText.Contains("Previous folder"), "Details omitted the mapping warning");
             checks["DetailsRows"] = vm.Rows.Count; checks["DetailsMode"] = vm.ModeIndex; checks["DetailsPlan"] = vm.CurrentPlan.Items.Count;
             Require(vm.Rows.Count == 10000 && vm.ModeIndex == 0 && vm.CurrentPlan.Items.Count == 1000, "Details must open in Keep-local mode");
             // Only the agent's scan carries the locally-changed set (plain demo data has none): proves Details loaded it.

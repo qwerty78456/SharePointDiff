@@ -12,6 +12,29 @@ public sealed class CliTests
     private const string UnicodeFile = "Docs/Bản vẽ 東京.txt";
 
     [Fact]
+    public async Task MappingWarningAppearsInCompareJsonAndConflictStopsBeforeInventory()
+    {
+        using var mirror = new Fixture();
+        var remote = new FakeRemote();
+        var workspace = new Workspace(Fixture.Site, mirror.Root);
+        string report = Path.Combine(workspace.DataRoot, "runs", "20261215", "scan.json");
+        await JsonFiles.WriteAsync(report, new { SiteUrl = Fixture.Site, Libraries = new[] { Fixture.Library with { LocalFolder = "Old" } } });
+        var compared = await Run(remote, ["compare", .. Connection(mirror)]);
+        Assert.Equal(0, compared.Code);
+        Assert.Equal("Old", Assert.Single(Assert.Single(compared.Data.GetProperty("mappingWarnings").EnumerateArray())
+            .GetProperty("previousFolders").EnumerateArray()).GetString());
+        Assert.Contains("library-mappings.json", compared.Stderr);
+
+        remote.ResetCounters();
+        remote.Libraries[0] = Fixture.Library with { Id = "new" };
+        var conflict = await Run(remote, ["compare", .. Connection(mirror)]);
+        Assert.Equal(5, conflict.Code);
+        Assert.Equal("LibraryFolderCollision", conflict.Error);
+        Assert.Equal("Docs (list, new)", conflict.Json.GetProperty("error").GetProperty("path").GetString());
+        Assert.Equal(0, remote.InventoryCalls);
+    }
+
+    [Fact]
     public async Task CompareHasAsciiJsonAndReadsNoRemoteContent()
     {
         using var mirror = new Fixture();

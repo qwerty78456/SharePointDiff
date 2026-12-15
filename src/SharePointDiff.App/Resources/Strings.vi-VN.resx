@@ -575,4 +575,9 @@ Các quyền đăng nhập cơ bản được phép đi kèm: openid, profile, e
   <data name="ErrorPinnedProfileMissing" xml:space="preserve"><value>Thiếu hồ sơ dùng để kiểm tra nền. Chọn lại hồ sơ và bật lại kiểm tra khi đăng nhập Windows.</value></data>
   <data name="ErrorPinnedLibraryMissing" xml:space="preserve"><value>Một thư viện đã ghim không còn truy cập được. Chọn lại nhóm thư viện và bật lại kiểm tra nền.</value></data>
   <data name="PinnedTarget" xml:space="preserve"><value>Đã ghim: {0} • {1} • {2}&#10;Thư viện: {3}</value></data>
+  <data name="ErrorLibraryFolderCollision" xml:space="preserve"><value>Hai ID thư viện cùng dùng một thư mục. Hãy kiểm tra các ID và tệp library-mappings.json.</value></data>
+  <data name="ErrorLibraryMappingsInvalid" xml:space="preserve"><value>Ánh xạ thư viện đã lưu không hợp lệ. Hãy sửa tệp library-mappings.json rồi kết nối lại.</value></data>
+  <data name="LibraryMappingHistoryTitle" xml:space="preserve"><value>Phát hiện thư mục cũ của thư viện</value></data>
+  <data name="LibraryMappingHistoryWarning" xml:space="preserve"><value>Thư viện {0} ({1}) từng dùng {2}. Thư mục hiện tại là {3}. Hãy kiểm tra tệp library-mappings.json trước khi đồng bộ.</value></data>
+  <data name="LibraryMappingMoreWarnings" xml:space="preserve"><value>Mở Chi tiết để xem tất cả cảnh báo về thư mục thư viện.</value></data>
 </root>

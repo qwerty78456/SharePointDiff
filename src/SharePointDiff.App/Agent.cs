@@ -139,6 +139,7 @@ internal sealed class TrayAgent : IDisposable
     public LocalizationService L { get; } = new();
     internal AgentCard? Card { get; private set; }
     internal CheckOutcome? Pending { get; private set; }
+    private string? mappingProblemPath;
     internal AgentState State { get; private set; } = AgentState.UpToDate;
     internal Forms.NotifyIcon Icon => icon;
     internal bool Attention => attention;
@@ -269,6 +270,9 @@ internal sealed class TrayAgent : IDisposable
     private void Render(AgentCheckResult result)
     {
         if (disposed) return;
+        bool mappingProblem = result.Code is "LibraryFolderCollision" or "LibraryMappingsInvalid";
+        mappingProblemPath = mappingProblem ? result.Path : null;
+        if (mappingProblem) Pending = null;
         State = result.State;
         switch (result.State)
         {
@@ -288,6 +292,12 @@ internal sealed class TrayAgent : IDisposable
                 SetIcon(true); SetTooltip(L["TrayProblem"]);
                 ShowProblem(result.Code ?? (result.State == AgentState.Incomplete ? "IncompleteInventory" : "Unexpected"));
                 break;
+        }
+        if (result.State != AgentState.Pending && result.Outcome is { MappingWarnings.Count: > 0 } outcome)
+        {
+            var warning = outcome.MappingWarnings[0];
+            Balloon(L["LibraryMappingHistoryTitle"], MainViewModel.FormatMappingWarning(L, warning),
+                Forms.ToolTipIcon.Warning, () => OpenMain(outcome));
         }
         Relabel();
     }
@@ -362,7 +372,13 @@ internal sealed class TrayAgent : IDisposable
     private AgentCard EnsureCard() => Card ??= new AgentCard(this);
     private void ShowPrompt(CheckOutcome outcome) { if (!disposed) EnsureCard().ShowPrompt(outcome, demo); }
     private void ShowSignIn() { if (!disposed) EnsureCard().ShowSignIn(); }
-    internal string ProblemText(string code) => code == "WriteScopedApp" ? PermissionMessages.Format(L, demo ? demoPermissions ?? [] : session?.PermissionReports ?? []) : L["Error" + code];
+    internal string ProblemText(string code) => code switch
+    {
+        "WriteScopedApp" => PermissionMessages.Format(L, demo ? demoPermissions ?? [] : session?.PermissionReports ?? []),
+        "LibraryFolderCollision" or "LibraryMappingsInvalid" when mappingProblemPath != null =>
+            L["Error" + code] + Environment.NewLine + mappingProblemPath,
+        _ => L["Error" + code]
+    };
     private void ShowProblem(string code)
     {
         if (disposed) return;
@@ -458,6 +474,7 @@ internal sealed class TrayAgent : IDisposable
                 result.Attempts,
                 HashedFiles = result.Outcome?.Scan.Entries.Count(e => e.Local != null),
                 result.Outcome?.Summary,
+                MappingWarnings = result.Outcome?.MappingWarnings,
                 GrantedPermissions = session?.PermissionReports,
                 AllowedPermissions = TokenScopes.AllowedScopes,
                 PermissionExplanation = session?.PersistenceBlocked == true ? PermissionMessages.Format(L, session.PermissionReports) : null

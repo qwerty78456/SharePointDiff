@@ -1,5 +1,17 @@
 # Verification / Báo cáo kiểm chứng
 
+## 1.4.1 — Ánh xạ thư viện và bản kiểm kê / Library mappings and inventory
+
+- **Build và kiểm thử.** Bản Release có 0 lỗi và 0 cảnh báo. Cả 251 ca kiểm thử tự động và ba nhóm smoke test CLI, lịch sử và giao diện Windows/khay đều đạt. Kiểm thử ánh xạ bao phủ thư viện tạm vắng, đổi tên, xung đột tên thư mục, cảnh báo từ dữ liệu lịch sử và hủy kế hoạch đang chờ ở khay.
+- **Phục hồi và hiệu năng.** Thử giữ tệp tổng hợp ở chế độ chỉ đọc chia sẻ, gây hai lần ghi thất bại, rồi nhả khóa và mở lại trình đọc. Lần quét thường tiếp theo sửa bản tổng hợp bằng delta đã lưu. Khi dữ liệu giống hệt, lượt quét chỉ đọc 256 byte đầu snapshot, ghi 0 byte vào snapshot và gửi 0 yêu cầu lấy metadata.
+- **Phạm vi.** Kiểm thử bản vá dùng HTTP giả lập và thư mục Windows cách ly. Kiểm chứng trên tenant SharePoint thực tế của bản vá vẫn đang chờ.
+
+- **Build and tests.** The Release build had zero warnings and errors. All 251 automated tests and the CLI, history, and Windows desktop/tray smoke suites passed. Mapping coverage includes library visibility and renames, folder collisions, warnings from historical evidence, and clearing a stale sync plan in the tray.
+- **Recovery and performance.** Two writes failed while a read-sharing handle held the snapshot open. After releasing the handle and recreating the reader, regular Compare repaired the snapshot from saved delta state. When inventory was unchanged, Compare read a 256-byte header, wrote zero snapshot bytes and sent zero metadata fetch requests.
+- **Scope.** Patch tests use simulated HTTP and isolated Windows folders. Verification on a live tenant is pending for this patch.
+
+[Ghi chú phát hành / Release notes](releases/v1.4.1.md) · [Chi tiết kiểm thử / Detailed test report](https://github.com/qwerty78456/SharePointDiff/blob/v1.4.1/docs/Bao-cao-kiem-thu-1.4.1.md)
+
 ## 1.4.0 — Configuration and standalone Windows release
 
 - 226 automated tests passed. Coverage includes four independent catalog states, a legacy file and session folder on disk, idempotent manual import, schema or JSON errors, exclusive locks, a read-only file, recovery backups, concurrent writers, folder/site/profile separation, profile renaming, and missing pinned libraries.
@@ -7,6 +19,17 @@
 - The WPF smoke switches between Vietnamese and English, tests the 10,000-row view and tray. CLI smoke covers PowerShell, CMD, ASCII output and Unicode profile names. All test connections use synthetic data.
 - The manual GitHub Actions workflow **Verify standalone Windows package** checks the SHA-256 of the release ZIP and extracts only its EXE. It runs the three smoke scripts on a fresh Windows runner with the machine-wide shared .NET frameworks temporarily removed from the runtime lookup directories. Check the run for the corresponding release tag and ZIP hash.
 
+226 ca kiểm thử tự động và các lượt thử CLI, lịch sử, giao diện Windows/khay đã đạt. Các ca thử dùng danh mục và kết nối giả lập, gồm nhập cấu hình cũ, phục hồi tệp JSON và hai tiến trình lưu hồ sơ đồng thời.
+
+## 1.3.2 — Chẩn đoán tải xuống / Transfer diagnostics
+
+**Kiểm thử cách ly.** Cả 218 ca đạt. Máy chủ mô phỏng báo tệp Office 112.904.447 byte trong khi bản quét ghi 112.898.696 byte. Cả HTTP 200 trực tiếp và tải qua chuyển hướng đều dừng trước khi đọc nội dung. Các ca khác bao phủ HTTP 206/416, Range bị bỏ qua, tải quá một byte, hủy tải và kiểm tra riêng từng tệp. Ba đường WPF, PowerShell và CMD đều vượt qua kiểm thử nhanh.
+
+**Thử giới hạn trên SharePoint.** Đọc metadata một PNG đã lỗi ở lần trước và xác nhận hash mới có sẵn. Tải một tệp Excel vào thư mục thử, nhận đúng 37.798 byte và xác minh QuickXorHash. Chưa xác nhận nguyên nhân của chênh lệch dung lượng ban đầu.
+
+**Offline.** The Release suite passed 218 tests. A simulated Office download advertised 112,904,447 bytes for a file recorded as 112,898,696 bytes. Direct and redirected downloads both stopped before reading the body. The suite also covers HTTP 206/416, ignored ranges, oversized bodies, cancellation and targeted comparison. WPF, PowerShell and CMD smoke checks passed.
+
+**Limited live check.** A metadata-only read found a QuickXorHash for a previously affected PNG. A small Excel file downloaded to an isolated folder in one attempt, returned exactly 37,798 bytes and matched its QuickXorHash. The cause of the original Office size mismatch remains unconfirmed.
 
 ## 1.3.1 — Phân trang metadata SharePoint
 
@@ -25,13 +48,13 @@ Trên Windows 11 24H2 (build 26100), EXE đã được thử qua ShellExecute t�
 - **190 kiểm thử tự động.** Phần mới kiểm tra ASCII trong JSON, Unicode sau khi giải mã, chọn từng tệp hoặc ghi đè toàn bộ phạm vi, hash bản sao lưu, tệp chỉ có trên máy, danh sách đã duyệt bị đổi, sai tài khoản hoặc thư mục, khóa trùng và dừng khi đang tải.
 - **CMD, PowerShell và WPF.** CliSmoke.ps1 kiểm tra JSON qua pipe và chuyển hướng tệp, ERRORLEVEL, LASTEXITCODE, hồ sơ Unicode, trợ giúp ASCII và báo cần đăng nhập khi chạy tự động. Smoke.ps1 chạy bốn ca WPF/khay hệ thống/lỗi chủ đích với cấu hình riêng.
 - **Data trên dữ liệu giả lập.** Lệnh compare tải 0 byte nội dung. Thực hiện danh sách đã duyệt dùng lại tệp trên máy cũng tải 0 byte và giữ bản nguồn.
-- **Helmet.** Thử bằng chính EXE và thư mục thử riêng. Đăng nhập xong nhưng Microsoft Graph trả HTTP 403 khi đọc site ở bước liệt kê thư viện. Chưa kiểm chứng được lượt quét hoặc thay tệp 40 byte bằng CLI trên site thật. Không tải byte nội dung nào trong lần thử này. Các kết quả Helmet ở mục 1.2.0 bên dưới thuộc bản trước.
+- **Thử trên SharePoint.** Đăng nhập bằng EXE phát hành trong thư mục thử riêng. Microsoft Graph trả HTTP 403 khi liệt kê thư viện. Lượt thử CLI dừng trước khi quét và tải nội dung. Kết quả thử ở mục 1.2.0 bên dưới thuộc bản trước.
 
 ### English
 
 On Windows 11 24H2 (build 26100), ShellExecute from a process without a console opened WPF. An AttachConsole probe confirmed that WPF had no console. Launching with no arguments from an existing console printed help and exited 0. A targeted Ctrl+Break, delivered through the CLI's Ctrl+C handler while a settings lock was held, returned 130.
 
-All 190 automated tests passed. The CLI cases cover ASCII JSON, Unicode paths, replacement modes, backup hashes, local-only files, changed plan entries, wrong accounts or mirrors, workspace locks and cancellation. CLI and WPF smoke checks ran with isolated settings. Simulated compare and valid local reuse each transferred zero document bytes. On Helmet, Microsoft sign-in completed but Microsoft Graph returned HTTP 403 while listing the site. Live CLI inventory and the 40-byte replacement remain unverified.
+All 190 automated tests passed. The CLI cases cover ASCII JSON, Unicode paths, replacement modes, backup hashes, local-only files, changed plan entries, wrong accounts or mirrors, workspace locks and cancellation. CLI and WPF smoke checks ran with isolated settings. Simulated compare and valid local reuse each transferred zero document bytes. During the live check, Microsoft sign-in completed and Microsoft Graph returned HTTP 403 while listing libraries. Live CLI inventory and the 40-byte replacement remain unverified.
 
 ## Bản tối ưu 1.2.0 — 13/11/2026
 
@@ -212,10 +235,4 @@ Test images were rendered at 100%, 150% and 200% scale. This does not replace ph
 
 Không đưa URL site thực, token, danh sách hồ sơ hoặc nội dung metadata riêng tư vào kho mã nguồn.
 
-No actual tenant URL, tokens, project inventory or private metadata are included in this repository.
-
-## v1.3.2 — transfer diagnostics and targeted comparison
-
-**Offline.** The Release suite passed 218 tests. A simulated Office download advertised 112,904,447 bytes for a file recorded as 112,898,696 bytes. Both direct HTTP 200 and redirected downloads stopped before reading the body. Tests also cover HTTP 206 and 416, an ignored Range request, an unknown-length body with one extra byte, interrupted downloads, preservation of the local file, and one source recheck after a size mismatch. The PNG cases exercise a newly available hash under the same version and version changes detected before download. The targeted comparison tests assert that no drive delta, bulk item query or content request occurs. Windows smoke checks passed in WPF, PowerShell and CMD. The WPF demo rendered the per-file error and the recheck action in both languages.
-
-**Live on IVDPhuQuocISA.** One PNG from the earlier failed run was checked by metadata only. The only changed field was QuickXorHash, which was now present. One small Excel file from the earlier failed run was tested in a separate local folder. The old scan recorded 32,072 bytes. On this run Graph reported 37,798 bytes, and the download returned 37,798 bytes in one attempt. Its QuickXorHash matched, and the observed source version agreed before and after the download. The test recorded one download-host request and 37,798 file payload bytes. The earlier Office size discrepancy was reproduced in simulation. Its original cause remains unconfirmed.
+Use placeholders for tenant URLs, tokens, project inventory and private metadata in public documentation.

@@ -109,6 +109,12 @@ internal sealed class AgentCard : Window
         if (s.NewLibraries > 0) body.Children.Add(Line(L.Format("CardNewLibraries", s.NewLibraries), Muted, 12, top: 6));
         if (s.FailedLibraries > 0) body.Children.Add(Line(L.Format("CardFailedLibraries", s.FailedLibraries), Amber, 12, top: 6));
         if (s.FirstSync) body.Children.Add(Line(L["CardFirstSync"], Muted, 12, top: 6));
+        if (o.MappingWarnings.Count > 0)
+        {
+            body.Children.Add(Line(MainViewModel.FormatMappingWarning(L, o.MappingWarnings[0]), Amber, 12, top: 6));
+            if (o.MappingWarnings.Count > 1)
+                body.Children.Add(Line(L["LibraryMappingMoreWarnings"], Muted, 12, top: 2));
+        }
         body.Children.Add(Line(L.Format("CardEstimate", FileRow.FormatBytes(s.NetworkBytes), FileRow.FormatBytes(s.BackupBytes), s.Reused), Muted, 12, top: 10));
         body.Children.Add(Line(L["CardNothingWritten"], Muted, 12, top: 2));
         Action("CardLater", Close);

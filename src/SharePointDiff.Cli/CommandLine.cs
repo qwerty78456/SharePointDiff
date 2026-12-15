@@ -171,7 +171,10 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
 
         stage = "List libraries";
         var service = new DiffService(session.Reader);
-        var listed = await service.ConnectAsync(site, root, ct);
+        var connection = await service.ConnectWithWarningsAsync(site, root, ct);
+        var listed = connection.Libraries;
+        foreach (var warning in connection.Warnings)
+            Line(diagnostics, $"Library {warning.Title} ({warning.LibraryId}) previously used {string.Join(", ", warning.PreviousFolders)}. Current folder: {warning.CurrentFolder}. Check library-mappings.json before applying changes.");
         HistoryEntry? historyEntry = null;
         if (saved == null && profile.Id != Guid.Empty)
         {
@@ -190,7 +193,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         if (args.Command == "libraries")
         {
             if (!args.Json) PrintLibraries(listed);
-            return new(0, new { site, root, libraries = listed });
+            return new(0, new { site, root, libraries = listed, mappingWarnings = connection.Warnings });
         }
         var issues = new List<OperationIssue>();
         var libraries = ChooseLibraries(listed, site, root, args, saved, issues, historyEntry);
@@ -199,7 +202,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         {
             if (!args.Json)
                 foreach (var issue in issues) Line(diagnostics, $"Compare: {issue.Path} [{issue.Code}: {Explain(issue.Code)}]{DescribeDiagnostic(issue.Diagnostic)}");
-            return new(4, new { issues, skipped = saved.Items.Select(item => new { path = item.Path, code = "PlanLibraryChanged" }) },
+            return new(4, new { issues, mappingWarnings = connection.Warnings, skipped = saved.Items.Select(item => new { path = item.Path, code = "PlanLibraryChanged" }) },
                 "No approved libraries are available. No files applied.");
         }
 
@@ -270,7 +273,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
             if (!args.Json) Line(output, $"Saved plan: {savePath}");
         }
 
-        var projection = ProjectScan(scan, entries, plan, issues, savePath);
+        var projection = ProjectScan(scan, entries, plan, issues, savePath, connection.Warnings);
         int scanCode = issues.Count > 0 || entries.Any(e => e.Status is DiffStatus.Error or DiffStatus.Unverified) ? 4 : 0;
         if (args.Command == "compare")
         {
@@ -323,13 +326,14 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         return " | " + string.Join(" | ", fields);
     }
 
-    private static object ProjectScan(ScanResult scan, IReadOnlyList<DiffEntry> entries, SyncPlan plan, List<OperationIssue> issues, string? savedPlan)
+    private static object ProjectScan(ScanResult scan, IReadOnlyList<DiffEntry> entries, SyncPlan plan, List<OperationIssue> issues,
+        string? savedPlan, IReadOnlyList<LibraryMappingWarning> mappingWarnings)
     {
         var counting = entries.GroupBy(e => e.Status).ToDictionary(g => g.Key, g => g.Count());
         return new
         {
             site = scan.SiteUrl, root = scan.LocalRoot, scan.ScannedAt, scan.ReportDirectory, scan.Libraries, scan.RemoteReads,
-            scan.Statistics, scan.IsPartial, savedPlan,
+            scan.Statistics, scan.IsPartial, savedPlan, mappingWarnings,
             counts = Enum.GetValues<DiffStatus>().ToDictionary(s => s.ToString(), s => counting.GetValueOrDefault(s)),
             estimate = new { plan.Missing, plan.Replacements, plan.Reused, plan.NetworkBytes, plan.BackupBytes },
             selected = plan.Items.Select(w => new { path = w.Entry.RelativePath, w.Replace }),
@@ -527,7 +531,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
             { logError = $"Could not write diagnostic log in {SettingsStore.LogDirectory} ({writeError.GetType().Name})."; }
         }
         string reason = ex is CliInputException ? ex.Message : Explain(code);
-        if (code is "SettingsRead" or "SettingsWrite" && ex.InnerException != null) reason += " " + ex.GetBaseException().Message;
+        if (code is "SettingsRead" or "SettingsWrite" or "LibraryMappingsInvalid" && ex.InnerException != null) reason += " " + ex.GetBaseException().Message;
         return new(code, operation, path, reason, log, logError);
     }
 
@@ -556,6 +560,8 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         "SettingsRead" => "Could not read the shared settings file.",
         "SettingsBusy" => "Another process is writing the shared settings. Try again.",
         "WorkspaceBusy" => "Another operation is using this mirror. Try again when it finishes.",
+        "LibraryFolderCollision" => "Two library IDs claim the same folder. Review library-mappings.json and the listed IDs.",
+        "LibraryMappingsInvalid" => "Correct the saved library mappings before connecting again.",
         "NoLibrariesSelected" => "No available libraries were selected. Run libraries to check their IDs.",
         "AgentNotReady" => "The saved library selection cannot be read. Pass --library with a current library ID.",
         "PlanWorkspaceChanged" => "The mirror folder is different from the one that was approved.",

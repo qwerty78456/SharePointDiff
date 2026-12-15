@@ -196,7 +196,16 @@ public sealed partial class MainViewModel : Observable, IDisposable
         if (Filter.Length > 0 && !r.Path.Contains(Filter, StringComparison.CurrentCultureIgnoreCase)) return false;
         return StatusFilterIndex switch { 1 => r.Entry.Status == DiffStatus.MissingLocal, 2 => r.Entry.IsDifference, 3 => r.Entry.Status == DiffStatus.LocalOnly, 4 => r.Entry.Status is DiffStatus.Error or DiffStatus.Unverified, 5 => r.Entry.Status == DiffStatus.Match, 6 => locallyChanged.Contains(SafePaths.Key(r.Path)), _ => true };
     }
-    private void InvalidateConnection() { connected = false; scan = null; Libraries.Clear(); Rows.Clear(); RefreshPlan(); RefreshStartup(); }
+    private IReadOnlyList<LibraryMappingWarning> mappingWarnings = [];
+    public string MappingWarningText => string.Join(Environment.NewLine, mappingWarnings.Select(w => FormatMappingWarning(L, w)));
+    internal static string FormatMappingWarning(LocalizationService language, LibraryMappingWarning warning) =>
+        language.Format("LibraryMappingHistoryWarning", warning.Title, warning.LibraryId, string.Join(", ", warning.PreviousFolders), warning.CurrentFolder);
+    private void SetMappingWarnings(IReadOnlyList<LibraryMappingWarning> warnings)
+    {
+        mappingWarnings = warnings;
+        Raise(nameof(MappingWarningText));
+    }
+    private void InvalidateConnection() { connected = false; scan = null; Libraries.Clear(); Rows.Clear(); SetMappingWarnings([]); RefreshPlan(); RefreshStartup(); }
     private void LoadProfileFields() { if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) { ProfileName = Tenant = Client = ""; return; } var p = Profiles[ProfileIndex]; ProfileName = p.Name; Tenant = p.TenantId; Client = p.ClientId; }
     private void AddProfile() { ProfileIndex = -1; ProfileName = ""; Tenant = ""; Client = ""; InvalidateConnection(); }
     private async void SaveProfile()
@@ -236,7 +245,9 @@ public sealed partial class MainViewModel : Observable, IDisposable
         SetStatus("Connecting");
         // Sign in for both resources first, so the saved sign-in is checked read-only for Graph and SharePoint before anything else.
         await session.SignInAsync([Graph, new Uri(site).GetLeftPart(UriPartial.Authority)], ct);
-        var list = await new DiffService(reader).ConnectAsync(site, LocalRoot, ct);
+        var connection = await new DiffService(reader).ConnectWithWarningsAsync(site, LocalRoot, ct);
+        var list = connection.Libraries;
+        SetMappingWarnings(connection.Warnings);
         var entry = history.Entries.Find(e => e.Matches(site, LocalRoot, profile.Id));
         if (entry == null && openedEntry is { } requestedEntry &&
             (requestedEntry.ProfileId == profile.Id || !Profiles.Any(p => p.Id == requestedEntry.ProfileId)))
@@ -461,7 +472,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     }
     private void SetStatus(string code, int done = 0, int count = 0) { statusCode = code; completed = done; total = count; Raise(nameof(StatusText)); Raise(nameof(ProgressPercent)); Raise(nameof(Indeterminate)); }
     private void RefreshPlan() { if (bulkSelecting) return; Raise(nameof(Estimate)); Raise(nameof(Summary)); Raise(nameof(SummaryStats)); Raise(nameof(HashSummary)); Raise(nameof(RemoteReadSummary)); Raise(nameof(IoSummary)); Raise(nameof(Details)); Raise(nameof(SelectedPath)); Raise(nameof(MetadataItems)); Raise(nameof(SelectedFileError)); Raise(nameof(IdleInfo)); UpdateCommands(); }
-    private void RefreshLanguage() { foreach (var r in Rows) r.RefreshText(); FilesView.Refresh(); Raise(nameof(StatusText)); Raise(nameof(Error)); Raise(nameof(RootHint)); Raise(nameof(ScopeHint)); RefreshPlan(); RefreshStartup(); }
+    private void RefreshLanguage() { foreach (var r in Rows) r.RefreshText(); FilesView.Refresh(); Raise(nameof(StatusText)); Raise(nameof(Error)); Raise(nameof(RootHint)); Raise(nameof(ScopeHint)); Raise(nameof(MappingWarningText)); RefreshPlan(); RefreshStartup(); }
     // ---- Check at Windows sign-in -------------------------------------------------------------
     public RelayCommand UseThisCopyCommand { get; }
     /// <summary>The logon check needs a completed Compare for this site and folder, real settings, and a sign-in that may be kept on disk.</summary>
@@ -579,6 +590,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         Libraries.Clear();
         foreach (var library in outcome.Libraries) { var row = new LibraryRow(library); row.PropertyChanged += (_, _) => { scan = null; Rows.Clear(); RefreshPlan(); }; Libraries.Add(row); }
         scan = outcome.Scan; locallyChanged = outcome.LocallyChangedKeys;
+        SetMappingWarnings(outcome.MappingWarnings);
         Rows.Clear(); foreach (var e in scan.Entries) Rows.Add(new(e, L, () => (OverwriteMode)ModeIndex, RefreshPlan));
         connected = true; ConnectionExpanded = false; modeIndex = 0; Raise(nameof(ModeIndex));
         if (!Demo) reportDirectory = Workspace.DataRootFor(scan.SiteUrl, scan.LocalRoot);

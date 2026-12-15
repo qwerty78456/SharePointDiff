@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace SharePointDiff.Core;
@@ -13,6 +14,7 @@ public sealed partial class SharePointReader
     private sealed record SelectionState(string Account, string Selection);
     private sealed record DeltaCapability(string Account, string Library, string Drive);
     private sealed record DeltaPage(Dictionary<string, JsonElement> Items, HashSet<string> Changed, string Link);
+    private sealed record LibraryGeneration(string Id, string Drive, string Folder, string Generation);
     private static string QueryKey => JsonFiles.StableId("graph-v1:" + Selection + "|list-v1:id,eTag,deleted|rest-fields-v1");
     private sealed record LibraryPass(RemoteState State, string DriveLink, string ListLink, IReadOnlyList<RemoteFile> Files,
         IReadOnlyList<string> Folders, IReadOnlyList<OperationIssue> Issues, bool Changed, bool Incremental);
@@ -31,6 +33,7 @@ public sealed partial class SharePointReader
             siteIds[siteUrl] = siteId;
         }
         var files = new List<RemoteFile>(); var folders = new List<string>(); var issues = new List<OperationIssue>(); var reads = new List<LibraryReadInfo>();
+        var generations = new List<LibraryGeneration>();
         string selectionPath = Path.Combine(options.StateDirectory, "remote-selection.json");
         string selection = string.Join('|', libraries.OrderBy(l => l.Id, StringComparer.Ordinal).Select(l => l.Id + ":" + l.DriveId + ":" + l.LocalFolder));
         SelectionState? previousSelection;
@@ -79,6 +82,7 @@ public sealed partial class SharePointReader
                 {
                     await SaveStateAsync(directory, pass, cursor, ct);
                     if (File.Exists(capabilityPath)) File.Delete(capabilityPath);
+                    generations.Add(new(LibrarySelectionStore.Id(library.Id), library.DriveId, library.LocalFolder, pass.State.Generation));
                 }
             }
             catch (OperationCanceledException) { throw; }
@@ -96,7 +100,19 @@ public sealed partial class SharePointReader
             completed++;
         }
         if (previousSelection != new SelectionState(account, selection)) await JsonFiles.WriteAsync(selectionPath, new SelectionState(account, selection), ct);
-        return new(files, folders, issues, changed, reads);
+        string? fingerprint = null;
+        if (issues.Count == 0 && generations.Count == libraries.Count)
+        {
+            byte[] input = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                FormatVersion = 1, siteUrl, account,
+                Libraries = generations.OrderBy(l => l.Id, StringComparer.Ordinal)
+                    .ThenBy(l => l.Drive, StringComparer.Ordinal).ThenBy(l => l.Folder, StringComparer.Ordinal)
+                    .ThenBy(l => l.Generation, StringComparer.Ordinal)
+            });
+            fingerprint = "sha256-" + Convert.ToHexStringLower(SHA256.HashData(input));
+        }
+        return new(files, folders, issues, changed, reads) { SnapshotFingerprint = fingerprint };
     }
     private static bool IsUnsupportedDelta(OperationException ex) => ex.Code == "RemoteMissing" ||
         ex.Code == "HttpError" && (ex.InnerException?.Message.Contains("HTTP 405", StringComparison.Ordinal) == true || ex.InnerException?.Message.Contains("HTTP 501", StringComparison.Ordinal) == true);

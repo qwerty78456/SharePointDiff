@@ -1,0 +1,17 @@
+# Changelog / Nhật ký thay đổi
+
+Chi tiết cho từng phiên bản có tiếng Việt và tiếng Anh. Bản tải xuống và mã kiểm tra SHA-256 nằm trên [GitHub Releases](https://github.com/qwerty78456/SharePointDiff/releases).
+
+Each version has Vietnamese and English notes. Downloads and SHA-256 checksums are available on [GitHub Releases](https://github.com/qwerty78456/SharePointDiff/releases).
+
+| Phiên bản / Version | Thay đổi chính / Highlights |
+|---|---|
+| [1.4.1](docs/releases/v1.4.1.md) | Giữ ánh xạ thư viện và tự phục hồi bản kiểm kê sau lỗi ghi. Preserve library mappings and repair stale inventory on the next compare. |
+| [1.4.0](docs/releases/v1.4.0.md) | Lịch sử kết nối, nhóm thư viện và EXE Windows độc lập. Connection history, library groups and a standalone Windows EXE. |
+| [1.3.2](docs/releases/v1.3.2.md) | Kiểm tra dung lượng tải và so sánh riêng từng tệp. Download size validation and targeted comparison. |
+| [1.3.1](docs/releases/v1.3.1.md) | Sửa phân trang metadata SharePoint. Fix SharePoint metadata pagination. |
+| [1.3.0](docs/releases/v1.3.0.md) | Thêm CLI vào cùng EXE với giao diện Windows. Add the CLI to the Windows desktop executable. |
+| [1.2.0](docs/releases/v1.2.0.md) | Giảm đọc/ghi và lượng dữ liệu khi quét hoặc đồng bộ. Reduce disk and network I/O during comparison and sync. |
+| [1.1.1](docs/releases/v1.1.1.md) | Giải thích quyền đăng nhập và cập nhật thông báo theo ngôn ngữ. Clarify sign-in permissions and update visible messages when switching languages. |
+| [1.1.0](docs/releases/v1.1.0.md) | Tác vụ khay, tải tiếp, quản lý bản sao lưu và bộ nhớ đệm. Tray agent, resumable downloads, backup retention and cache cleanup. |
+| [1.0.0](docs/releases/v1.0.0.md) | Bản Windows đầu tiên để so sánh và tải tệp từ SharePoint. First Windows release for comparing and downloading SharePoint files. |

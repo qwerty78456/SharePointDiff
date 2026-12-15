@@ -575,4 +575,9 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="ErrorPinnedProfileMissing" xml:space="preserve"><value>The pinned sign-in profile is missing. Choose a profile and enable the sign-in check again.</value></data>
   <data name="ErrorPinnedLibraryMissing" xml:space="preserve"><value>A pinned library is unavailable. Select the libraries and enable the sign-in check again.</value></data>
   <data name="PinnedTarget" xml:space="preserve"><value>Pinned: {0} • {1} • {2}&#10;Libraries: {3}</value></data>
+  <data name="ErrorLibraryFolderCollision" xml:space="preserve"><value>Two library IDs claim the same folder. Review the IDs and library-mappings.json.</value></data>
+  <data name="ErrorLibraryMappingsInvalid" xml:space="preserve"><value>The saved library mappings are invalid. Correct library-mappings.json and connect again.</value></data>
+  <data name="LibraryMappingHistoryTitle" xml:space="preserve"><value>Previous library folder found</value></data>
+  <data name="LibraryMappingHistoryWarning" xml:space="preserve"><value>{0} ({1}) previously used {2}. Its current folder is {3}. Check library-mappings.json before syncing.</value></data>
+  <data name="LibraryMappingMoreWarnings" xml:space="preserve"><value>Open Details to see all library folder warnings.</value></data>
 </root>

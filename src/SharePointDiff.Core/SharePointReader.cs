@@ -179,19 +179,22 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
             .GroupBy(d => LibrarySelectionStore.Id(Text(d.GetProperty("sharepointIds"), "listId")!))
             .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => Text(g.First(), "id")!);
         var result = new List<LibraryInfo>();
-        var used = new HashSet<string>();
+        var used = new Dictionary<string, string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var list in lists.Where(x => !x.GetProperty("Hidden").GetBoolean() && x.GetProperty("BaseTemplate").GetInt32() == 101))
         {
-            string id = Text(list, "Id")!, title = Text(list, "Title")!;
-            string driveId = driveIds.TryGetValue(LibrarySelectionStore.Id(id), out var mapped) ? mapped :
+            string title = Text(list, "Title") ?? throw new OperationException("IncompleteInventory", siteUrl);
+            string id = Text(list, "Id") is { Length: > 0 } value ? value : throw new OperationException("IncompleteInventory", title);
+            string normalizedId = LibrarySelectionStore.Id(id);
+            if (!seen.Add(normalizedId)) throw new OperationException("IncompleteInventory", id);
+            string driveId = driveIds.TryGetValue(normalizedId, out var mapped) ? mapped :
                 Text(await GetAsync($"{Graph}/v1.0/sites/{siteId}/lists/{id}/drive?$select=id", ct), "id")!;
             string rootUrl = list.GetProperty("RootFolder").GetProperty("ServerRelativeUrl").GetString()!;
             string leaf = Uri.UnescapeDataString(rootUrl.TrimEnd('/').Split('/').Last());
             // Built-in display names vary with the account's language; keep the mirror mapping stable.
             string defaultFolder = leaf switch { "Shared Documents" => "Documents", "SiteAssets" => "Site Assets", "FormServerTemplates" => "Form Templates", "Style Library" => "Style Library", _ => title };
-            string folder = mappings.TryGetValue(id, out var saved) ? saved : defaultFolder;
-            SafePaths.Parts(folder);
-            if (folder.Contains('/') || folder.Contains('\\') || !used.Add(SafePaths.Key(folder))) throw new OperationException("PathCollision", folder);
+            string folder = mappings.TryGetValue(normalizedId, out var saved) || mappings.TryGetValue(id, out saved) ? saved : defaultFolder;
+            LibraryMappingStore.Reserve(used, normalizedId, folder);
             result.Add(new(id, driveId, title, rootUrl, folder, list.GetProperty("ItemCount").GetInt32()));
         }
         return result;

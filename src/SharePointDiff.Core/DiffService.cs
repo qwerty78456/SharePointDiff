@@ -114,8 +114,7 @@ public sealed partial class DiffService(IRemoteReader remote)
             if (!entries.Any(e => SafePaths.Key(e.RelativePath) == SafePaths.Key(issue.Path)))
                 entries.Add(new() { RelativePath = issue.Path, Status = DiffStatus.Error, Issue = issue });
         var result = new ScanResult(site, root, entries.OrderBy(e => e.RelativePath, StringComparer.OrdinalIgnoreCase).ToArray(), inventory.Folders, issues, DateTimeOffset.Now, libraries, RemoteReads: inventory.Reads);
-        string snapshot = Path.Combine(workspace.DataRoot, "remote-snapshot.json");
-        if (inventory.SnapshotChanged || !File.Exists(snapshot)) await JsonFiles.WriteAsync(snapshot, inventory, ct);
+        await RemoteSnapshot.PublishAsync(workspace, inventory, options.ReadAllRemote, ct);
         if (report) result = result with { ReportDirectory = await ReportWriter.WriteScanAsync(workspace, result, ct) };
         await manifest.ObserveMatchesAsync(result.Entries.Where(e => e.Status == DiffStatus.Match), ct);
         await manifest.FlushAsync();
@@ -189,16 +188,23 @@ public sealed partial class DiffService(IRemoteReader remote)
     }
 
     /// <summary>Lists the site's document libraries with their stable local folder names and records the mapping.</summary>
-    public async Task<IReadOnlyList<LibraryInfo>> ConnectAsync(string site, string root, CancellationToken ct)
+    public async Task<IReadOnlyList<LibraryInfo>> ConnectAsync(string site, string root, CancellationToken ct) =>
+        (await ConnectWithWarningsAsync(site, root, ct)).Libraries;
+
+    public async Task<LibraryConnection> ConnectWithWarningsAsync(string site, string root, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(root)) throw new OperationException("InvalidRoot");
         site = NormalizeSite(site);
         var workspace = new Workspace(site, Path.GetFullPath(root));
         using var gate = WorkspaceLock.Acquire(workspace);
-        string mappings = Path.Combine(workspace.DataRoot, "library-mappings.json");
-        var list = await remote.GetLibrariesAsync(site, JsonFiles.Read<Dictionary<string, string>>(mappings) ?? [], ct);
-        await JsonFiles.WriteAsync(mappings, list.ToDictionary(x => x.Id, x => x.LocalFolder), ct);
-        return list;
+        var mappings = new LibraryMappingStore(workspace);
+        var list = await remote.GetLibrariesAsync(site, mappings.Mappings, ct);
+        ct.ThrowIfCancellationRequested();
+        var merged = mappings.Merge(list);
+        var warnings = await LibraryMappingHistory.CheckAsync(workspace, site, merged, ct);
+        ct.ThrowIfCancellationRequested();
+        await mappings.SaveAsync(ct);
+        return new(merged, warnings);
     }
     /// <summary>The logon check: read-only towards the mirror. Fails before any hashing when the selection is missing or sign-in fails.</summary>
     public async Task<CheckOutcome> CheckAsync(string site, string root, IProgress<OperationProgress>? progress, CancellationToken ct, string[]? pinnedIds = null, string[]? knownIds = null)
@@ -210,7 +216,8 @@ public sealed partial class DiffService(IRemoteReader remote)
         var selection = pinnedIds == null
             ? LibrarySelectionStore.Read(Workspace.DataRootFor(site, root)) ?? throw new OperationException("AgentNotReady", root)
             : new LibrarySelection(knownIds ?? pinnedIds, pinnedIds, DateTimeOffset.UtcNow);
-        var listed = await ConnectAsync(site, root, ct);
+        var connection = await ConnectWithWarningsAsync(site, root, ct);
+        var listed = connection.Libraries;
         var known = selection.Known.Select(LibrarySelectionStore.Id).ToHashSet();
         var included = selection.Included.Select(LibrarySelectionStore.Id).ToHashSet();
         var libraries = listed.Where(l => included.Contains(LibrarySelectionStore.Id(l.Id))).ToArray();
@@ -226,7 +233,8 @@ public sealed partial class DiffService(IRemoteReader remote)
         int failed = libraries.Count(l => !scan.RemoteFolders.Contains(l.LocalFolder));
         var provenance = Classify(scan.Entries, installed);
         var changed = provenance.Where(p => p.Value != Provenance.Pristine).Select(p => p.Key).ToHashSet();
-        return new(scan, libraries, fresh, Summarize(scan, installed, fresh.Length, failed, firstSync), changed);
+        return new(scan, libraries, fresh, Summarize(scan, installed, fresh.Length, failed, firstSync), changed)
+        { MappingWarnings = connection.Warnings };
     }
     /// <summary>The one-click Sync: every missing file plus every difference (each replacement is backed up by the engine).</summary>
     public static SyncPlan SyncAll(IEnumerable<DiffEntry> entries)

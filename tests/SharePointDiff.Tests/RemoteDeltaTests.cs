@@ -22,7 +22,7 @@ public sealed class RemoteDeltaTests
         private readonly Dictionary<string, (long Version, JsonElement Item)> listChanges = [];
         public readonly List<string> Requests = [];
         public long Version;
-        public bool ExtraColumn, MissingColumn, MissingMetadata, ExpireOnce, AlwaysExpire, BadParentOnce, EmptyPageOnce, MaliciousLink, ListUnavailable;
+        public bool ExtraColumn, MissingColumn, MissingMetadata, ExpireOnce, AlwaysExpire, BadParentOnce, EmptyPageOnce, MaliciousLink, ListUnavailable, WrongCount;
         public Func<Uri, string>? MetadataNextLink;
         public const string MetadataCursor = "?%24skiptoken=Paged%3dTRUE%26p_ID%3d1";
         public Server()
@@ -130,13 +130,147 @@ public sealed class RemoteDeltaTests
                 }
                 return Task.FromResult(Json(new { value = rows }));
             }
-            if (path.EndsWith("/lists(guid'list')", StringComparison.Ordinal)) return Task.FromResult(Json(new { ItemCount = Items.Count - 1 }));
+            if (path.Contains("/lists(guid'", StringComparison.Ordinal) && path.EndsWith("')", StringComparison.Ordinal))
+                return Task.FromResult(Json(new { ItemCount = Items.Count - 1 + (WrongCount ? 1 : 0) }));
             throw new InvalidOperationException("Unexpected test URL: " + uri);
         }
     }
     private static SharePointReader Reader(Tokens tokens, Server server) => new(tokens, new HttpClient(server, false), new HttpClient());
     private static Task<RemoteInventory> Scan(SharePointReader reader, Workspace workspace, bool all = false) =>
         reader.GetInventoryAsync(Fixture.Site, [Fixture.Library], null, default, new InventoryReadOptions(workspace.DataRoot, all));
+    private sealed class InlineProgress(Action<OperationProgress> report) : IProgress<OperationProgress>
+    {
+        public void Report(OperationProgress value) => report(value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancelledMultiLibraryCompareRepairsAggregateAndReadsOnlyUncommittedChanges(bool cancelBetweenLibraries)
+    {
+        using var f = new Fixture();
+        using var server = new Server();
+        using var reader = Reader(new(), server);
+        await f.LocalAsync("Docs/one.bin", [1, 2, 3]);
+        var service = new DiffService(reader);
+        var libraries = new[] { Fixture.Library, Fixture.Library with { Id = "other", DriveId = "drive-other", LocalFolder = "Other" } };
+        string path = Path.Combine(new Workspace(Fixture.Site, f.Root).DataRoot, "remote-snapshot.json");
+        await service.ScanAsync(Fixture.Site, f.Root, libraries, null, default, report: false);
+        byte[] before = await File.ReadAllBytesAsync(path);
+        server.MetadataOnly("B");
+        using var source = new CancellationTokenSource();
+        var progress = new InlineProgress(p =>
+        {
+            if (cancelBetweenLibraries && p is { Code: "ReadLibrary", Completed: 1 })
+            {
+                source.Cancel();
+                source.Token.ThrowIfCancellationRequested();
+            }
+            if (!cancelBetweenLibraries && p.Code == "Hashing") source.Cancel();
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            service.ScanAsync(Fixture.Site, f.Root, libraries, progress, source.Token, report: false));
+        Assert.Equal(before, await File.ReadAllBytesAsync(path));
+
+        int metadata = server.MetadataCalls;
+        await service.ScanAsync(Fixture.Site, f.Root, libraries, null, default, report: false);
+        var snapshot = JsonFiles.Read<RemoteInventory>(path)!;
+        Assert.Equal(2, snapshot.Files.Count);
+        Assert.All(snapshot.Files, file => Assert.Equal("B", file.Metadata.Fields.GetProperty("Revision").GetString()));
+        Assert.NotNull(snapshot.SnapshotFingerprint);
+        Assert.Equal(metadata + (cancelBetweenLibraries ? 1 : 0), server.MetadataCalls);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("legacy")]
+    [InlineData("invalid header")]
+    public async Task AggregateIsRebuiltFromDeltaWhenPublishedFingerprintIsUnavailable(string condition)
+    {
+        using var f = new Fixture();
+        using var server = new Server();
+        using var reader = Reader(new(), server);
+        var service = new DiffService(reader);
+        string path = Path.Combine(new Workspace(Fixture.Site, f.Root).DataRoot, "remote-snapshot.json");
+        Task Compare() => service.ScanAsync(Fixture.Site, f.Root, [Fixture.Library], null, default, report: false);
+        await Compare();
+        var inventory = JsonFiles.Read<RemoteInventory>(path)!;
+        switch (condition)
+        {
+            case "missing": File.Delete(path); break;
+            case "legacy": await JsonFiles.WriteAsync(path, inventory with { SnapshotFingerprint = null }); break;
+            default: await File.WriteAllTextAsync(path, "{\"SnapshotFingerprint\":{}"); break;
+        }
+        int full = server.FullDriveCalls, metadata = server.MetadataCalls;
+        await Compare();
+        Assert.Equal(inventory.SnapshotFingerprint, JsonFiles.Read<RemoteInventory>(path)!.SnapshotFingerprint);
+        Assert.Equal(full, server.FullDriveCalls);
+        Assert.Equal(metadata, server.MetadataCalls);
+    }
+
+    [Fact]
+    public async Task SuccessfulUnchangedDeltaReplacesTheIssueBearingAggregateWithoutFingerprint()
+    {
+        using var f = new Fixture();
+        using var server = new Server();
+        using var reader = Reader(new(), server);
+        var service = new DiffService(reader);
+        string path = Path.Combine(new Workspace(Fixture.Site, f.Root).DataRoot, "remote-snapshot.json");
+        Task<ScanResult> Compare() => service.ScanAsync(Fixture.Site, f.Root, [Fixture.Library], null, default, report: false);
+        await Compare();
+        string? initial = JsonFiles.Read<RemoteInventory>(path)!.SnapshotFingerprint;
+        server.WrongCount = true;
+        Assert.Contains((await Compare()).Issues, i => i.Code == "CountChanged");
+        var partial = JsonFiles.Read<RemoteInventory>(path)!;
+        Assert.Null(partial.SnapshotFingerprint);
+        Assert.Contains(partial.Issues, i => i.Code == "CountChanged");
+        server.WrongCount = false;
+        Assert.True((await Compare()).RemoteReads!.Single().Incremental);
+        var repaired = JsonFiles.Read<RemoteInventory>(path)!;
+        Assert.Empty(repaired.Issues);
+        Assert.Equal(initial, repaired.SnapshotFingerprint);
+    }
+
+    [Fact]
+    public async Task AggregateTracksSelectionAccountFullReadAndLegacyFallback()
+    {
+        using var f = new Fixture();
+        using var server = new Server();
+        var tokens = new Tokens();
+        using var reader = Reader(tokens, server);
+        var service = new DiffService(reader);
+        var other = Fixture.Library with { Id = "other", DriveId = "drive-other", LocalFolder = "Other" };
+        string path = Path.Combine(new Workspace(Fixture.Site, f.Root).DataRoot, "remote-snapshot.json");
+        Task<ScanResult> Compare(LibraryInfo[] libraries, bool full = false) =>
+            service.ScanAsync(Fixture.Site, f.Root, libraries, null, default, report: false, options: new(ReadAllRemote: full));
+        RemoteInventory Published() => JsonFiles.Read<RemoteInventory>(path)!;
+        await Compare([Fixture.Library, other]);
+        Assert.Equal(2, Published().Files.Count);
+        DateTime marker = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(path, marker);
+        int metadata = server.MetadataCalls;
+        var unchanged = await Compare([other, Fixture.Library]);
+        Assert.Equal(marker, File.GetLastWriteTimeUtc(path));
+        Assert.Equal(metadata, server.MetadataCalls);
+        Assert.False(unchanged.Statistics!.Counters.ContainsKey("Remote.SnapshotWrites"));
+        Assert.Equal(256, unchanged.Statistics!.Counters["Remote.SnapshotHeaderBytes"]);
+        await Compare([Fixture.Library]);
+        Assert.Equal("list", Assert.Single(Published().Files).LibraryId);
+        var previous = Published().SnapshotFingerprint;
+        tokens.Account = "account-b";
+        Assert.False((await Compare([Fixture.Library])).RemoteReads!.Single().Incremental);
+        Assert.NotEqual(previous, Published().SnapshotFingerprint);
+        previous = Published().SnapshotFingerprint;
+        Assert.False((await Compare([Fixture.Library], full: true)).RemoteReads!.Single().Incremental);
+        Assert.NotEqual(previous, Published().SnapshotFingerprint);
+        server.ListUnavailable = true;
+        await Compare([Fixture.Library], full: true);
+        Assert.Null(Published().SnapshotFingerprint);
+        Assert.Empty(Published().Issues);
+        server.MetadataOnly("C");
+        await Compare([Fixture.Library]);
+        Assert.Equal("C", Assert.Single(Published().Files).Metadata.Fields.GetProperty("Revision").GetString());
+    }
 
     [Theory]
     [InlineData(false)]
@@ -214,6 +348,39 @@ public sealed class RemoteDeltaTests
         }
         Assert.Equal(metadata, server.MetadataCalls); Assert.Equal(stamp, File.GetLastWriteTimeUtc(snapshot)); Assert.Equal(bytes, await File.ReadAllBytesAsync(snapshot));
     }
+    [Fact]
+    public async Task RegularScanRepairsAggregateAfterRepeatedWriteFailuresAndRestart()
+    {
+        using var f = new Fixture();
+        using var server = new Server();
+        var tokens = new Tokens();
+        string path = Path.Combine(new Workspace(Fixture.Site, f.Root).DataRoot, "remote-snapshot.json");
+        async Task<ScanResult> Compare()
+        {
+            using var reader = Reader(tokens, server);
+            return await new DiffService(reader).ScanAsync(Fixture.Site, f.Root, [Fixture.Library], null, default, report: false);
+        }
+        string RevisionOnDisk() => JsonFiles.Read<RemoteInventory>(path)!.Files.Single().Metadata.Fields.GetProperty("Revision").GetString()!;
+
+        await Compare();
+        Assert.Equal("A", RevisionOnDisk());
+        server.MetadataOnly("B");
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+                Assert.True(await Record.ExceptionAsync(Compare) is IOException or UnauthorizedAccessException,
+                    $"Attempt {attempt + 1} should fail to publish the locked snapshot.");
+            Assert.Equal("A", RevisionOnDisk());
+        }
+        int metadata = server.MetadataCalls, full = server.FullDriveCalls;
+        var repaired = await Compare();
+        Assert.Empty(repaired.Issues);
+        Assert.True(repaired.RemoteReads!.Single().Incremental);
+        Assert.Equal("B", RevisionOnDisk());
+        Assert.Equal(metadata, server.MetadataCalls);
+        Assert.Equal(full, server.FullDriveCalls);
+    }
+
     [Fact]
     public async Task ListDeltaFindsMetadataOnlyEditsEvenWhenDriveDoesNotChange()
     {

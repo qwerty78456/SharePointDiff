@@ -1,6 +1,6 @@
 # SharePointDiff v1.1.0 — logon tray agent: full design
 
-> Internal design record (English). Produced on 2026-11-09 by one architect and three adversarial reviewers, then revised; the user-facing summary and the approved phase plan are in Vietnamese in the session plan. Real tenant names and paths are replaced with placeholders.
+> Historical design record for v1.1.0, dated 2026-11-09. For current behavior, refer to the [user guide](../../README.md) and [release history](../../CHANGELOG.md). Use synthetic tenant names and paths in examples.
 >
 > **Decisions made after this document was written (they override it):**
 > - Section C question 1 (reverts): keep decision 3. One-click Sync also replaces files that were only edited locally; their backups are kept forever.
@@ -764,7 +764,7 @@ All 43 existing tests stay unchanged. The suite must pass 5 consecutive runs wit
 ## 6. UI smoke extensions (demo, no network, no registry write, no settings)
 - **Isolation.** Every smoke runs with `SPDIFF_SETTINGS_PATH=tmp\smoke-<guid>\settings.json`.
 - **`scripts\Smoke.ps1`:**
-  1. Creates the folder, records a before-listing (`*_SPDiff` siblings under `D:\Intertek`; the default settings file's hash and timestamp).
+  1. Creates the folder and records a before-listing of the test workspace's `*_SPDiff` siblings and the default settings file's hash and timestamp.
   2. Runs `Start-Process -Wait -PassThru` for the main smoke, the agent smoke, `--fatal-smoke` and `--agent --fatal-smoke tray`.
   3. Asserts exit codes 0/0/1/1, `Passed = true`, and that a log appears for each fatal run.
   4. Asserts the before and after listings are identical.
@@ -907,11 +907,11 @@ Commits: `feat(core): …`, `feat(app): …`, `build: …`, `docs: …`.
 - **DPAPI entropy.** Null entropy is confirmed on the main branch; re-check at the 4.92.0 tag before A2.
 
 ### Critical Files for Implementation
-- D:\Intertek\_tools\SharePointDiff\src\SharePointDiff.Core\SyncEngine.cs
-- D:\Intertek\_tools\SharePointDiff\src\SharePointDiff.Core\SharePointReader.cs
-- D:\Intertek\_tools\SharePointDiff\src\SharePointDiff.Core\DiffService.cs
-- D:\Intertek\_tools\SharePointDiff\src\SharePointDiff.Core\Authentication.cs
-- D:\Intertek\_tools\SharePointDiff\src\SharePointDiff.App\App.xaml.cs
+- [SyncEngine.cs](../../src/SharePointDiff.Core/SyncEngine.cs)
+- [SharePointReader.cs](../../src/SharePointDiff.Core/SharePointReader.cs)
+- [DiffService.cs](../../src/SharePointDiff.Core/DiffService.cs)
+- [Authentication.cs](../../src/SharePointDiff.Core/Authentication.cs)
+- [App.xaml.cs](../../src/SharePointDiff.App/App.xaml.cs)
 
 # B) Review findings
 

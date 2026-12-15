@@ -6,6 +6,8 @@ public enum DiffStatus { Match, MissingLocal, DifferentSize, DifferentHash, Loca
 public enum OverwriteMode { KeepLocal, Selected, AllDifferences }
 public sealed record ConnectionProfile(string Name, string TenantId, string ClientId, Guid Id = default);
 public sealed record LibraryInfo(string Id, string DriveId, string Title, string RootUrl, string LocalFolder, int ItemCount);
+public sealed record LibraryMappingWarning(string LibraryId, string Title, string CurrentFolder, IReadOnlyList<string> PreviousFolders);
+public sealed record LibraryConnection(IReadOnlyList<LibraryInfo> Libraries, IReadOnlyList<LibraryMappingWarning> Warnings);
 public sealed record FileHashes(long Size, string QuickXorHash, string Sha256);
 public enum HashBasis { Fresh, Saved }
 public sealed record LocalFile(string RelativePath, string FullPath, FileHashes Hashes, DateTime LastWriteUtc,
@@ -19,7 +21,12 @@ public sealed record RemoteFile(
     MetadataSnapshot Metadata);
 public sealed record LibraryReadInfo(string LibraryId, bool Incremental, DateTimeOffset FullReadAt);
 public sealed record RemoteInventory(IReadOnlyList<RemoteFile> Files, IReadOnlyList<string> Folders, IReadOnlyList<OperationIssue> Issues,
-    bool SnapshotChanged = true, IReadOnlyList<LibraryReadInfo>? Reads = null);
+    bool SnapshotChanged = true, IReadOnlyList<LibraryReadInfo>? Reads = null)
+{
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? SnapshotFingerprint { get; init; }
+}
 public sealed record InventoryReadOptions(string StateDirectory, bool ReadAll = false);
 public sealed record OperationIssue(string Code, string Path, string? Detail = null, TransferDiagnostic? Diagnostic = null);
 public sealed class DiffEntry
@@ -46,7 +53,10 @@ public sealed record CheckSummary(int NewFiles, long NewBytes, int Updates, long
     public int LocallyChanged => Conflicts + Reverts + Unknown;
     public bool HasWork => NewFiles + Updates > 0;
 }
-public sealed record CheckOutcome(ScanResult Scan, IReadOnlyList<LibraryInfo> Libraries, IReadOnlyList<LibraryInfo> NewLibraries, CheckSummary Summary, IReadOnlySet<string> LocallyChangedKeys);
+public sealed record CheckOutcome(ScanResult Scan, IReadOnlyList<LibraryInfo> Libraries, IReadOnlyList<LibraryInfo> NewLibraries, CheckSummary Summary, IReadOnlySet<string> LocallyChangedKeys)
+{
+    public IReadOnlyList<LibraryMappingWarning> MappingWarnings { get; init; } = [];
+}
 public sealed record WorkItem(DiffEntry Entry, bool Replace);
 public sealed record SyncPlan(IReadOnlyList<WorkItem> Items, int Reused, long NetworkBytes, long BackupBytes)
 {
