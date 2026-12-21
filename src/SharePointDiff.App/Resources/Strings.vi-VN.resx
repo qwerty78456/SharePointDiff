@@ -326,7 +326,9 @@ Tệp chỉ có trên máy: giữ nguyên.</value>
   <data name="ErrorWorkspaceBusy" xml:space="preserve"><value>Một lần so sánh hoặc đồng bộ khác đang dùng thư mục này. Chờ nó xong rồi thử lại.</value></data>
   <data name="ErrorStaleInstallTemp" xml:space="preserve"><value>Tệp tạm còn sót từ một lần đồng bộ bị ngắt. Tệp này không được so sánh hay tự xoá; hãy kiểm tra rồi tự xoá.</value></data>
   <data name="ErrorNoLibrariesSelected" xml:space="preserve"><value>Chưa chọn thư viện nào cho site này. Mở cửa sổ chính, tích thư viện cần đối chiếu rồi bấm So sánh.</value></data>
-  <data name="ErrorAgentNotReady" xml:space="preserve"><value>Site và thư mục này chưa được so sánh lần nào. Hãy bấm So sánh một lần trong cửa sổ chính.</value></data>
+  <data name="ErrorAgentNotReady" xml:space="preserve"><value>Danh sách thư viện đã lưu cho site và thư mục này bị thiếu hoặc bị hỏng. Hãy bấm So sánh trong cửa sổ chính để lưu lại.</value></data>
+  <data name="ErrorBackgroundCheckOff" xml:space="preserve"><value>Kiểm tra khi đăng nhập Windows đang tắt. Muốn dùng, mở cửa sổ chính, So sánh xong không có vấn đề rồi bật "Kiểm tra thay đổi khi đăng nhập Windows"; nếu không, chọn Thoát trong menu khay.</value></data>
+  <data name="ErrorPinnedTargetChanged" xml:space="preserve"><value>Kết nối hoặc nhóm thư viện đã ghim đã đổi sau lần kiểm tra này nên chưa tải tệp nào. Bấm Thử lại để kiểm tra đích hiện tại.</value></data>
   <data name="ErrorRequestTimeout" xml:space="preserve"><value>SharePoint không phản hồi kịp. Mạng có thể đang chậm; thử lại sau.</value></data>
   <data name="ErrorServiceUnavailable" xml:space="preserve"><value>SharePoint đang bận hoặc tạm thời không truy cập được. Thử lại sau.</value></data>
   <data name="ErrorSignInRequired" xml:space="preserve"><value>Cần đăng nhập Microsoft. Bấm Đăng nhập; trình duyệt chỉ mở khi bạn bấm.</value></data>
@@ -580,4 +582,49 @@ Các quyền đăng nhập cơ bản được phép đi kèm: openid, profile, e
   <data name="LibraryMappingHistoryTitle" xml:space="preserve"><value>Phát hiện thư mục cũ của thư viện</value></data>
   <data name="LibraryMappingHistoryWarning" xml:space="preserve"><value>Thư viện {0} ({1}) từng dùng {2}. Thư mục hiện tại là {3}. Hãy kiểm tra tệp library-mappings.json trước khi đồng bộ.</value></data>
   <data name="LibraryMappingMoreWarnings" xml:space="preserve"><value>Mở Chi tiết để xem tất cả cảnh báo về thư mục thư viện.</value></data>
+  <data name="Settings" xml:space="preserve"><value>Cài đặt</value></data>
+  <data name="TechnicalInfoMenu" xml:space="preserve"><value>Kiểm tra thông số kỹ thuật…</value></data>
+  <data name="TechnicalInfo" xml:space="preserve"><value>Thông số kỹ thuật</value></data>
+  <data name="TechnicalInfoHint" xml:space="preserve"><value>Số liệu để theo dõi và gửi kèm khi báo lỗi. Cửa sổ này chỉ đọc số liệu trên máy: không kết nối SharePoint và không thay đổi tệp nào.</value></data>
+  <data name="TechMemory" xml:space="preserve"><value>Bộ nhớ của ứng dụng (cập nhật mỗi giây)</value></data>
+  <data name="TechWorkingSet" xml:space="preserve"><value>Đang chiếm RAM (working set)</value></data>
+  <data name="TechPrivateBytes" xml:space="preserve"><value>Bộ nhớ riêng đã cấp (private bytes)</value></data>
+  <data name="TechPeak" xml:space="preserve"><value>Cao nhất từ khi mở</value></data>
+  <data name="TechPeakValue" xml:space="preserve"><value>RAM {0} · bộ nhớ riêng {1}</value></data>
+  <data name="TechManagedHeap" xml:space="preserve"><value>Bộ nhớ .NET sau lần thu gom gần nhất</value></data>
+  <data name="TechManagedHeapValue" xml:space="preserve"><value>{0} · đối tượng lớn (LOH) {1} · phân mảnh {2} · lần thu gom #{3:N0}</value></data>
+  <data name="TechCollections" xml:space="preserve"><value>Số lần thu gom bộ nhớ (thế hệ 0 / 1 / 2)</value></data>
+  <data name="TechCollectionsValue" xml:space="preserve"><value>{0:N0} / {1:N0} / {2:N0}</value></data>
+  <data name="TechRows" xml:space="preserve"><value>Số hàng trong danh sách tệp</value></data>
+  <data name="TechMemoryHint" xml:space="preserve"><value>Cột Bộ nhớ của Task Manager chỉ tính phần bộ nhớ riêng đang nằm trong RAM nên thường nhỏ hơn bộ nhớ riêng đã cấp. Ở đây 1 GB = 1.000.000.000 byte.</value></data>
+  <data name="TechNow" xml:space="preserve"><value>Đang làm</value></data>
+  <data name="TechLastCompare" xml:space="preserve"><value>Lần So sánh gần nhất</value></data>
+  <data name="TechComparedAt" xml:space="preserve"><value>So sánh lúc</value></data>
+  <data name="TechNotCompared" xml:space="preserve"><value>Chưa So sánh trong lần mở ứng dụng này.</value></data>
+  <data name="TechHashes" xml:space="preserve"><value>Hash trên máy</value></data>
+  <data name="TechRemoteRead" xml:space="preserve"><value>Đọc SharePoint</value></data>
+  <data name="TechLastScanFile" xml:space="preserve"><value>Số liệu lần quét gần nhất (last-scan-io.json)</value></data>
+  <data name="TechFileWritten" xml:space="preserve"><value>{0} (ghi lúc {1})</value></data>
+  <data name="TechFileMissing" xml:space="preserve"><value>Chưa có tệp này.</value></data>
+  <data name="TechFileUnreadable" xml:space="preserve"><value>Không đọc được tệp: {0}</value></data>
+  <data name="TechIo" xml:space="preserve"><value>Đọc/ghi</value></data>
+  <data name="TechIoLast" xml:space="preserve"><value>Thao tác gần nhất</value></data>
+  <data name="TechIoSource" xml:space="preserve"><value>{0} xong lúc {1}</value></data>
+  <data name="TechIoNone" xml:space="preserve"><value>Chưa có thao tác nào trong lần mở ứng dụng này.</value></data>
+  <data name="TechIoTotals" xml:space="preserve"><value>Số liệu đọc/ghi</value></data>
+  <data name="TechIoLive" xml:space="preserve"><value>Đang chạy ({0})</value></data>
+  <data name="TechDownloaded" xml:space="preserve"><value>Tải nội dung</value></data>
+  <data name="TechDownloadedValue" xml:space="preserve"><value>Tải {0} qua {1:N0} yêu cầu</value></data>
+  <data name="TechWorkspaceFiles" xml:space="preserve"><value>Tệp dữ liệu làm việc (thư mục _SPDiff)</value></data>
+  <data name="TechRemoteStateFolder" xml:space="preserve"><value>remote-state\ ({0:N0} tệp)</value></data>
+  <data name="TechApp" xml:space="preserve"><value>Ứng dụng</value></data>
+  <data name="TechVersion" xml:space="preserve"><value>Phiên bản</value></data>
+  <data name="TechStarted" xml:space="preserve"><value>Mở lúc</value></data>
+  <data name="TechSettingsFolder" xml:space="preserve"><value>Thư mục cấu hình</value></data>
+  <data name="TechDataFolder" xml:space="preserve"><value>Thư mục dữ liệu</value></data>
+  <data name="TechSafety" xml:space="preserve"><value>Quy tắc sao lưu</value></data>
+  <data name="TechCopy" xml:space="preserve"><value>Sao chép thông số</value></data>
+  <data name="TechCopied" xml:space="preserve"><value>Đã sao chép vào bộ nhớ tạm.</value></data>
+  <data name="TechCopyFailed" xml:space="preserve"><value>Không sao chép được vì bộ nhớ tạm đang bận. Hãy thử lại.</value></data>
+  <data name="TechRefresh" xml:space="preserve"><value>Làm mới</value></data>
 </root>

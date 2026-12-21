@@ -260,7 +260,7 @@ public sealed class SyncEngine(IRemoteReader remote)
             }
             SafePaths.AssertDirectoryChain(workspace.LocalRoot, destination);
             await JsonFiles.WriteAsync(Path.Combine(run, "intents", JsonFiles.StableId(entry.RelativePath) + ".json"),
-                new CommitIntent(entry.RelativePath, backup, old?.Sha256, verified.Sha256, file, preserved), ct);
+                new CommitIntent(entry.RelativePath, backup, old?.Sha256, verified.Sha256, file, preserved), ct, compact: true);
             Checkpoint?.Invoke("AfterIntent", destination);
             CommitGate.Enter();
             try

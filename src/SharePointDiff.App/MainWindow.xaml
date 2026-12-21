@@ -40,6 +40,18 @@
    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
     <TextBlock x:Name="LanguageLabel" Text="{Binding L[Language]}" VerticalAlignment="Center" FontSize="12" MinWidth="76" Padding="0,3,8,3" Margin="0,0,12,0" ClipToBounds="False" />
     <ComboBox Width="142" ItemsSource="{Binding Languages}" SelectedIndex="{Binding LanguageIndex}" AutomationProperties.Name="{Binding L[Language]}" />
+    <!-- Outside the NotBusy areas on purpose: technical figures (memory, I/O) stay available while Compare or Apply runs. -->
+    <Menu Margin="12,0,0,0" VerticalAlignment="Center" Background="Transparent">
+     <MenuItem x:Name="SettingsMenu" ToolTip="{Binding L[Settings]}" AutomationProperties.Name="{Binding L[Settings]}" MinHeight="40" Padding="10,0">
+      <MenuItem.Header>
+       <StackPanel Orientation="Horizontal">
+        <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding L[Settings]}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+       </StackPanel>
+      </MenuItem.Header>
+      <MenuItem x:Name="TechnicalInfoItem" Header="{Binding L[TechnicalInfoMenu]}" Click="ShowTechnicalInfo" />
+     </MenuItem>
+    </Menu>
    </StackPanel>
   </Grid>
   <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,10" Margin="0,0,0,12">
@@ -118,7 +130,7 @@
    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
    <ItemsControl.ItemTemplate><DataTemplate>
     <Border Background="White" CornerRadius="8" BorderBrush="#E2E8F0" BorderThickness="1" Margin="0,0,8,0" Padding="14,10">
-     <StackPanel><TextBlock Text="{Binding Value,StringFormat=N0}" FontSize="23" FontWeight="SemiBold" Foreground="{Binding Color}" />
+     <StackPanel><TextBlock Text="{Binding Text}" FontSize="23" FontWeight="SemiBold" Foreground="{Binding Color}" />
       <TextBlock Text="{Binding Label}" Foreground="#64748B" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0" /></StackPanel>
     </Border>
    </DataTemplate></ItemsControl.ItemTemplate>
@@ -157,14 +169,14 @@
      <DataGridTemplateColumn Width="40" CanUserSort="False"><DataGridTemplateColumn.CellTemplate><DataTemplate>
       <CheckBox IsChecked="{Binding Selected,UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" VerticalAlignment="Center" />
      </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-     <DataGridTemplateColumn Header="{Binding Data.L[ColumnStatus],Source={StaticResource VmProxy}}" Width="165" SortMemberPath="Status">
+     <DataGridTemplateColumn Header="{Binding Data.L[ColumnStatus],Source={StaticResource VmProxy}}" Width="165" SortMemberPath="StatusRank">
       <DataGridTemplateColumn.CellTemplate><DataTemplate><Border Background="{Binding StatusBackground}" CornerRadius="4" Padding="8,4" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0">
        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusColor}" FontSize="12" FontWeight="Medium" />
       </Border></DataTemplate></DataGridTemplateColumn.CellTemplate>
      </DataGridTemplateColumn>
      <DataGridTextColumn Header="{Binding Data.L[ColumnPath],Source={StaticResource VmProxy}}" Binding="{Binding Path}" ElementStyle="{StaticResource CellText}" Width="*" MinWidth="230" IsReadOnly="True" />
-     <DataGridTextColumn Header="{Binding Data.L[ColumnLocal],Source={StaticResource VmProxy}}" Binding="{Binding LocalSize}" ElementStyle="{StaticResource CellText}" Width="90" IsReadOnly="True" />
-     <DataGridTextColumn Header="SharePoint" Binding="{Binding RemoteSize}" ElementStyle="{StaticResource CellText}" Width="100" IsReadOnly="True" />
+     <DataGridTextColumn Header="{Binding Data.L[ColumnLocal],Source={StaticResource VmProxy}}" Binding="{Binding LocalSize}" SortMemberPath="LocalBytes" ElementStyle="{StaticResource CellText}" Width="90" IsReadOnly="True" />
+     <DataGridTextColumn Header="SharePoint" Binding="{Binding RemoteSize}" SortMemberPath="RemoteBytes" ElementStyle="{StaticResource CellText}" Width="100" IsReadOnly="True" />
      <DataGridTextColumn Header="{Binding Data.L[ColumnReuse],Source={StaticResource VmProxy}}" Binding="{Binding Reuse}" ElementStyle="{StaticResource CellText}" Width="90" IsReadOnly="True" />
     </DataGrid.Columns>
    </DataGrid>
@@ -214,12 +226,10 @@
      </StackPanel>
      <TextBlock Grid.Column="1" Text="{Binding Estimate}" TextWrapping="Wrap" FontSize="12" LineHeight="21" VerticalAlignment="Bottom" Margin="20,0,16,1" />
      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">
-      <Button Content="{Binding L[Apply]}" Command="{Binding ApplyCommand}" Style="{StaticResource PrimaryButton}" />
+      <Button Content="{Binding L[Apply]}" Command="{Binding ApplyCommand}" Style="{StaticResource PrimaryButton}" ToolTip="{Binding L[BackupNotice]}" ToolTipService.ShowOnDisabled="True" />
       <Button Content="{Binding L[Stop]}" Command="{Binding CancelCommand}" /><Button Content="{Binding L[Reports]}" Command="{Binding OpenReportsCommand}" Margin="0" />
      </StackPanel>
     </Grid>
-    <TextBlock Text="{Binding L[BackupNotice]}" Foreground="#64748B" TextWrapping="Wrap" Margin="0,10,0,0" FontSize="11" />
-    <WrapPanel Margin="0,6,0,0"><TextBlock Text="{Binding HashSummary}" Foreground="#64748B" FontSize="11" Margin="0,0,20,0" /><TextBlock Text="{Binding IoSummary}" Foreground="#64748B" FontSize="11" TextWrapping="Wrap" /></WrapPanel>
     <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent,Mode=OneWay}" IsIndeterminate="{Binding Indeterminate,Mode=OneWay}" Height="4" Margin="0,12,0,8" Foreground="#126A70" />
     <DockPanel><TextBlock DockPanel.Dock="Left" Text="{Binding StatusText}" FontWeight="Medium" FontSize="12" Margin="0,0,16,0" />
      <TextBlock Text="{Binding ProgressPath}" Foreground="#64748B" TextTrimming="CharacterEllipsis" FontSize="12" />

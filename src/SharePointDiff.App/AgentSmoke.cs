@@ -90,7 +90,14 @@ internal static class AgentSmoke
             // Only the agent's scan carries the locally-changed set (plain demo data has none): proves Details loaded it.
             vm.StatusFilterIndex = 6; int changed = vm.FilesView.Cast<object>().Count(); vm.StatusFilterIndex = 0;
             checks["DetailsLocallyChanged"] = changed; Require(changed == 500, "Details must show the agent's scan (locally changed rows)");
-            vm.ModeIndex = 2; Require(vm.CurrentPlan.Items.Count == 2000, "Replace-all plan in Details");
+            // "Compare this file again" finds that a locally changed file now matches SharePoint: it must leave the filter (review item 6.3).
+            vm.StatusFilterIndex = 6; var edited = vm.FilesView.Cast<FileRow>().First();
+            var matched = new DiffEntry { RelativePath = edited.Path, Status = DiffStatus.Match, Local = edited.Entry.Local, Remote = edited.Entry.Remote };
+            vm.ApplyRecheck(edited, new(DemoData.Site, DemoData.Root, [matched], [], [], DateTimeOffset.Now, IsPartial: true));
+            int afterRecheck = vm.FilesView.Cast<object>().Count(); vm.StatusFilterIndex = 0;
+            checks["RecheckLeavesLocallyChanged"] = afterRecheck;
+            Require(afterRecheck == 499 && vm.ModeIndex == 0, "Compare this file again left a stale Locally changed row");
+            vm.ModeIndex = 2; Require(vm.CurrentPlan.Items.Count == 1999, "Replace-all plan in Details");
             UiSmoke.Save(window, Path.Combine(directory, "details-en.png")); window.Close();
             Require(StartupRegistration.Read().Value == runBefore, "demo touched the Run key");
             Require(File.Exists(SettingsStore.PathName) == settingsBefore && Directory.Exists(SettingsStore.TokenCacheDirectory) == cacheBefore, "demo created settings or a token cache");

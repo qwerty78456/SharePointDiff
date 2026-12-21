@@ -40,8 +40,9 @@ internal static class LibraryMappingHistory
         void AddHistory()
         {
             string manifest = Path.Combine(workspace.DataRoot, "installed-manifest.json");
-            var records = Read<Dictionary<string, InstalledRecord>>(manifest);
-            foreach (var record in records?.Values ?? Enumerable.Empty<InstalledRecord>())
+            // Only the path and library of each record are needed: read slim hints, never the whole metadata.
+            var hints = Read<ManifestHint>(manifest) is { FormatVersion: 2, Records: { } v2 } ? v2 : Read<Dictionary<string, RecordHint>>(manifest);
+            foreach (var record in hints?.Values ?? Enumerable.Empty<RecordHint>())
             {
                 ct.ThrowIfCancellationRequested();
                 if (record?.Remote is { } remote && record.Path is { } relative &&
@@ -87,6 +88,9 @@ internal static class LibraryMappingHistory
         }
     }
 
+    private sealed record ManifestHint(int FormatVersion, Dictionary<string, RecordHint>? Records);
+    private sealed record RecordHint(string? Path, RemoteHint? Remote);
+    private sealed record RemoteHint(string? SiteUrl, string? LibraryId);
     private static T? Read<T>(string path) where T : class
     {
         try { return IsLink(path) ? null : JsonFiles.Read<T>(path); }

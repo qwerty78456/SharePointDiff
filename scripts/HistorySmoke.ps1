@@ -18,7 +18,10 @@ $legacy = Join-Path $folder 'settings.json'
 @{ Profiles = @($profile); SiteUrl = $entry.Site; LocalRoot = $mirror } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $legacy -Encoding utf8NoBOM
 [IO.Directory]::CreateDirectory((Join-Path $folder 'msal')) | Out-Null
 $extraction = Join-Path $run 'bundle'
+# Opening the window (and its technical-information window) must not create, rewrite or repair any catalog file.
+function Get-CatalogState { (Get-ChildItem -LiteralPath $folder -Recurse -Force | ForEach-Object { [IO.Path]::GetRelativePath($folder, $_.FullName) + '|' + $_.Length + '|' + $_.LastWriteTimeUtc.Ticks } | Sort-Object) -join ';' }
 function Invoke-Window($Name, $ProfileCount, $HistoryCount, $Issues) {
+    $state = Get-CatalogState
     $output = Join-Path $run $Name
     $process = Start-Process -FilePath $exePath -ArgumentList @('--gui','--ui-smoke',('"' + $output + '"')) -WindowStyle Hidden -PassThru -Environment @{
         SPDIFF_SETTINGS_PATH = Join-Path $folder 'preferences.json'
@@ -34,6 +37,7 @@ function Invoke-Window($Name, $ProfileCount, $HistoryCount, $Issues) {
         !$result.BundledCoreLibrary -or !$result.WpfNative.StartsWith(($extraction + '\'), [StringComparison]::OrdinalIgnoreCase)) {
         throw ("$Name failed. " + ($result | ConvertTo-Json))
     }
+    if ((Get-CatalogState) -ne $state) { throw "$Name changed the catalogs folder" }
     Write-Host "PASS $Name (bundled .NET/WPF, profiles=$ProfileCount, history=$HistoryCount, issues=$Issues)"
 }
 Invoke-Window 'empty' 0 0 0

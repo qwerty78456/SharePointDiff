@@ -87,7 +87,7 @@ public sealed class LocalHashCache
     public async Task SaveAsync(CancellationToken ct)
     {
         if (Volatile.Read(ref dirty) == 0) return;
-        await JsonFiles.WriteAsync(PathName, new HashCacheDocument(1, workspace.LocalRoot, new(entries), scrubDay, scrubBytes), ct);
+        await JsonFiles.WriteAsync(PathName, new HashCacheDocument(1, workspace.LocalRoot, new(entries), scrubDay, scrubBytes), ct, compact: true);
         Interlocked.Exchange(ref dirty, 0);
     }
     internal IReadOnlyList<(string Key, HashCacheEntry Entry, int Index)> ScrubCandidates(DateTimeOffset now) => entries

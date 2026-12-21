@@ -95,8 +95,8 @@ internal sealed class AgentCard : Window
         body.Children.Add(Line(L.Format("CardSite", o.Scan.SiteUrl), Muted, 12, top: 6));
         body.Children.Add(Line(L.Format("CardFolder", o.Scan.LocalRoot), Muted, 12, top: 2));
         body.Children.Add(Line(L.Format("CardScannedAt", o.Scan.ScannedAt.LocalDateTime), Muted, 12, top: 2));
-        body.Children.Add(Line(L.Format("CardNew", s.NewFiles, FileRow.FormatBytes(s.NewBytes)), weight: FontWeights.SemiBold, top: 12));
-        body.Children.Add(Line(L.Format("CardUpdates", s.Updates, FileRow.FormatBytes(s.UpdateBytes)), weight: FontWeights.SemiBold));
+        body.Children.Add(Line(L.Format("CardNew", s.NewFiles, FileRow.FormatBytes(s.NewBytes, L.Culture)), weight: FontWeights.SemiBold, top: 12));
+        body.Children.Add(Line(L.Format("CardUpdates", s.Updates, FileRow.FormatBytes(s.UpdateBytes, L.Culture)), weight: FontWeights.SemiBold));
         if (s.LocallyChanged > 0)
         {
             WarningLine = Line(L.Format("CardLocallyChanged", s.LocallyChanged, s.Conflicts, s.Reverts, s.Unknown) + " " + L["CardWarning"], Amber, top: 8);
@@ -115,7 +115,7 @@ internal sealed class AgentCard : Window
             if (o.MappingWarnings.Count > 1)
                 body.Children.Add(Line(L["LibraryMappingMoreWarnings"], Muted, 12, top: 2));
         }
-        body.Children.Add(Line(L.Format("CardEstimate", FileRow.FormatBytes(s.NetworkBytes), FileRow.FormatBytes(s.BackupBytes), s.Reused), Muted, 12, top: 10));
+        body.Children.Add(Line(L.Format("CardEstimate", FileRow.FormatBytes(s.NetworkBytes, L.Culture), FileRow.FormatBytes(s.BackupBytes, L.Culture), s.Reused), Muted, 12, top: 10));
         body.Children.Add(Line(L["CardNothingWritten"], Muted, 12, top: 2));
         Action("CardLater", Close);
         Action("CardDetails", () => agent.OpenMain(o));

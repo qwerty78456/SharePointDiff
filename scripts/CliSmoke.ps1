@@ -7,7 +7,7 @@ $exePath = (Resolve-Path -LiteralPath $Exe).Path
 $run = Join-Path (Split-Path $PSScriptRoot -Parent) ('tmp/cli-smoke-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($run) | Out-Null
 $previousSettings = $env:SPDIFF_SETTINGS_PATH
-$env:SPDIFF_SETTINGS_PATH = Join-Path $run 'settings.json'
+$env:SPDIFF_SETTINGS_PATH = Join-Path $run 'preferences.json' # only the folder is used
 
 function Assert-Check([bool]$Passed, [string]$Name) {
     if (-not $Passed) { throw "CLI smoke failed: $Name" }
@@ -20,6 +20,10 @@ try {
     Assert-Check ([BitConverter]::ToUInt16($binary, $pe + 24 + 68) -eq 3) 'published EXE uses console subsystem'
     $manifest = [Text.Encoding]::ASCII.GetString($binary)
     Assert-Check ($manifest.Contains('<consoleAllocationPolicy') -and $manifest.Contains('>detached</consoleAllocationPolicy>')) 'Explorer console policy is embedded'
+    # The single-file EXE holds this manifest more than once (apphost and bundled DLL); every copy must carry the file version.
+    $identities = @([regex]::Matches($manifest, 'assemblyIdentity version="([0-9.]+)" name="SharePointDiff\.App"') | ForEach-Object { $_.Groups[1].Value })
+    $fileVersion = (Get-Item -LiteralPath $exePath).VersionInfo.FileVersion
+    Assert-Check ($identities.Count -gt 0 -and @($identities | Where-Object { $_ -ne $fileVersion }).Count -eq 0) "embedded manifest version matches $fileVersion"
 
     $usage = & $exePath --help | Out-String
     Assert-Check ($LASTEXITCODE -eq 0 -and $usage.Contains('compare') -and $usage -notmatch '[^\x00-\x7f]') 'PowerShell help is English ASCII'
@@ -48,7 +52,8 @@ try {
 
     Push-Location -LiteralPath (Split-Path -Parent $exePath)
     try {
-        $cmdOutput = @(cmd.exe /d /v:on /c 'SharePointDiff.exe compare --unknown --format json & echo Exit=!errorlevel!')
+        # .\ works even where NoDefaultCurrentDirectoryInExePath stops CMD from searching the current folder.
+        $cmdOutput = @(cmd.exe /d /v:on /c '.\SharePointDiff.exe compare --unknown --format json & echo Exit=!errorlevel!')
         $cmdResult = $cmdOutput[0] | ConvertFrom-Json -AsHashtable
         Assert-Check ($cmdResult.error.code -eq 'InvalidArguments' -and $cmdOutput[-1] -eq 'Exit=2') 'CMD waits and sets ERRORLEVEL'
     } finally { Pop-Location }

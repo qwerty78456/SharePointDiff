@@ -42,7 +42,12 @@ public sealed class DiffEntry
 }
 public sealed record ScanResult(string SiteUrl, string LocalRoot, IReadOnlyList<DiffEntry> Entries,
     IReadOnlyList<string> RemoteFolders, IReadOnlyList<OperationIssue> Issues, DateTimeOffset ScannedAt, IReadOnlyList<LibraryInfo>? Libraries = null, IoStatistics? Statistics = null,
-    IReadOnlyList<LibraryReadInfo>? RemoteReads = null, string? ReportDirectory = null, bool IsPartial = false);
+    IReadOnlyList<LibraryReadInfo>? RemoteReads = null, string? ReportDirectory = null, bool IsPartial = false)
+{
+    /// <summary>Digest of every manifest record when the scan ended (full scans only), so callers can classify differences
+    /// without loading the manifest again. Not written to scan.json.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyDictionary<string, InstalledDigest>? Installed { get; init; }
+}
 /// <summary>Libraries seen (<see cref="Known"/>) and ticked (<see cref="Included"/>) at the last completed Compare in the main window.</summary>
 public sealed record LibrarySelection(IReadOnlyList<string> Known, IReadOnlyList<string> Included, DateTimeOffset ComparedAt);
 public enum Provenance { Pristine, Revert, Conflict, Unknown }

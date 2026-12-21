@@ -7,6 +7,38 @@ namespace SharePointDiff.Tests;
 
 public sealed class OptimizationTests
 {
+    /// <summary>Large files are parsed from the stream, but a UTF-16 file (a saved plan edited in Windows PowerShell 5.1) still reads.</summary>
+    [Fact]
+    public async Task LargeUtf16FileIsStillRead()
+    {
+        using var f = new Fixture();
+        var value = Enumerable.Range(0, 20000).ToDictionary(i => "key" + i, i => "Giá trị " + i + " " + new string('x', 40));
+        string path = Path.Combine(f.Root, "plan.json");
+        await File.WriteAllTextAsync(path, System.Text.Json.JsonSerializer.Serialize(value), Encoding.Unicode); // UTF-16LE with a BOM
+        Assert.True(new FileInfo(path).Length > JsonFiles.StreamReadThreshold);
+        Assert.Equal(value["key19999"], JsonFiles.Read<Dictionary<string, string>>(path)!["key19999"]);
+        await File.WriteAllTextAsync(path, System.Text.Json.JsonSerializer.Serialize(value), new UTF8Encoding(true)); // UTF-8 with a BOM streams
+        using var metrics = IoMetrics.Begin("Utf8Bom");
+        Assert.Equal(value["key7"], JsonFiles.Read<Dictionary<string, string>>(path)!["key7"]);
+        Assert.Equal(1, metrics.Snapshot().Counters["Metadata.StreamReads"]);
+    }
+    /// <summary>The technical-information window shows the counters of an operation while it runs, only for outermost scopes.</summary>
+    [Fact]
+    public void RunningListsOpenOutermostScopesOnly()
+    {
+        string phase = "Running-" + Guid.NewGuid().ToString("N"), nested = "Nested-" + Guid.NewGuid().ToString("N");
+        using (IoMetrics.Begin(phase))
+        {
+            IoMetrics.Add("Probe.Bytes", 5);
+            using (IoMetrics.Begin(nested))
+            {
+                var live = Assert.Single(IoMetrics.Running(), r => r.Phase == phase);
+                Assert.Equal(5, live.Statistics.Counters["Probe.Bytes"]);
+                Assert.DoesNotContain(IoMetrics.Running(), r => r.Phase == nested);
+            }
+        }
+        Assert.DoesNotContain(IoMetrics.Running(), r => r.Phase == phase);
+    }
     [Fact]
     public async Task FlatFolderIsEnumeratedOnceInsteadOfOncePerRemoteFile()
     {

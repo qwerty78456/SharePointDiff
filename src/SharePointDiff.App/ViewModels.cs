@@ -24,8 +24,13 @@ public sealed class FileRow(DiffEntry entry, LocalizationService l, Func<Overwri
     public bool Selected { get => selected; set { if (Set(ref selected, value)) changed(); } }
     public bool CanSelect => Entry.Status == DiffStatus.MissingLocal || (Entry.IsDifference && mode() == OverwriteMode.Selected);
     public string Status => l["Status" + Entry.Status];
-    public string LocalSize => Entry.Local == null ? "—" : FormatBytes(Entry.Local.Hashes.Size);
-    public string RemoteSize => Entry.Remote == null ? "—" : FormatBytes(Entry.Remote.Size);
+    public string LocalSize => Entry.Local == null ? "—" : FormatBytes(Entry.Local.Hashes.Size, l.Culture);
+    public string RemoteSize => Entry.Remote == null ? "—" : FormatBytes(Entry.Remote.Size, l.Culture);
+    // Sort keys: the size columns show formatted text, so they sort by these numbers ("—" is null and comes first ascending).
+    public long? LocalBytes => Entry.Local?.Hashes.Size;
+    public long? RemoteBytes => Entry.Remote?.Size;
+    /// <summary>Status order that does not depend on the UI language: what needs attention first.</summary>
+    public int StatusRank => Entry.Status switch { DiffStatus.Error => 0, DiffStatus.Unverified => 1, DiffStatus.DifferentHash or DiffStatus.DifferentSize => 2, DiffStatus.MissingLocal => 3, DiffStatus.LocalOnly => 4, _ => 5 };
     public string Reuse => Entry.ReusePath == null ? "" : l["ReuseYes"];
     public string StatusColor => Entry.Status switch { DiffStatus.Match => "#047857", DiffStatus.MissingLocal => "#086A72", DiffStatus.DifferentHash or DiffStatus.DifferentSize => "#995E13", DiffStatus.Error => "#B42318", DiffStatus.Unverified => "#6941C6", _ => "#52657B" };
     public string StatusBackground => Entry.Status switch { DiffStatus.Match => "#ECFDF3", DiffStatus.MissingLocal => "#E8F7F8", DiffStatus.DifferentHash or DiffStatus.DifferentSize => "#FFF5DE", DiffStatus.Error => "#FEF3F2", DiffStatus.Unverified => "#F4F0FF", _ => "#F1F5F9" };
@@ -40,8 +45,12 @@ public sealed class FileRow(DiffEntry entry, LocalizationService l, Func<Overwri
                 l["Metadata"]+":",r==null?"—":JsonSerializer.Serialize(r.Metadata,JsonFiles.Options)});
         }
     }
-    public void RefreshText() { Raise(nameof(Status)); Raise(nameof(Reuse)); Raise(nameof(Details)); Raise(nameof(CanSelect)); }
-    public static string FormatBytes(long bytes) => bytes >= 1_000_000_000 ? $"{bytes / 1_000_000_000d:0.00} GB" : bytes >= 1_000_000 ? $"{bytes / 1_000_000d:0.0} MB" : bytes >= 1000 ? $"{bytes / 1000d:0.0} KB" : $"{bytes} B";
+    // Sizes are formatted with the UI culture too (42,0 KB / 42.0 KB), so they change with the language.
+    public void RefreshText() { Raise(nameof(Status)); Raise(nameof(Reuse)); Raise(nameof(Details)); Raise(nameof(CanSelect)); Raise(nameof(LocalSize)); Raise(nameof(RemoteSize)); }
+    /// <summary>Decimal units in the UI language. The culture is explicit: WPF can re-evaluate a binding later in a callback that still carries
+    /// the previous thread culture, which left "42,0 KB" in the English grid.</summary>
+    public static string FormatBytes(long bytes, IFormatProvider culture) => bytes >= 1_000_000_000 ? string.Create(culture, $"{bytes / 1_000_000_000d:0.00} GB") :
+        bytes >= 1_000_000 ? string.Create(culture, $"{bytes / 1_000_000d:0.0} MB") : bytes >= 1000 ? string.Create(culture, $"{bytes / 1000d:0.0} KB") : string.Create(culture, $"{bytes} B");
 }
 
 public sealed partial class MainViewModel : Observable, IDisposable
@@ -62,6 +71,9 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private CancellationTokenSource? cancellation;
     private ScanResult? scan;
     private IReadOnlySet<string> locallyChanged = new HashSet<string>();
+    /// <summary>Sha256 and SharePoint hash of the last verified version of each file (from the last full scan, kept up to date by Apply),
+    /// so "Compare this file again" can re-classify a file without loading the manifest.</summary>
+    private Dictionary<string, InstalledDigest> installed = new(StringComparer.Ordinal);
     private bool busy, connected, bulkSelecting, connectionExpanded = true;
     private string siteUrl = "", localRoot = "", filter = "", statusCode = "Ready", progressPath = "", reportDirectory = "";
     private string tenant = "", client = "", profileName = "";
@@ -74,6 +86,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private bool rehashAllLocal, readAllRemote;
     private IoStatistics? statistics;
     private readonly IdleVerifier? idle;
+    private OperationIssue? handledMismatch;
     public MainViewModel(bool demo = false)
     {
         Demo = demo;
@@ -114,14 +127,15 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public bool IdleVerification { get => settings.IdleVerification; set { settings.IdleVerification = value; if (value) idle?.Resume(); else if (idle != null) _ = idle.PauseAsync(user: true); Persist(s => s.IdleVerification = value); Raise(); } }
     public string HashSummary => L.Format("HashSummary", Rows.Count(r => r.Entry.Local?.HashBasis == HashBasis.Saved), Rows.Count(r => r.Entry.Local?.HashBasis == HashBasis.Fresh));
     public string RemoteReadSummary => scan?.RemoteReads is { Count: > 0 } reads ? L.Format("RemoteReadSummary", reads.Min(r => r.FullReadAt).ToLocalTime().ToString("g", L.Culture)) : "";
-    public string IoSummary => statistics == null ? "" : L.Format("IoSummary", FileRow.FormatBytes(statistics.Counters.GetValueOrDefault("Content.ReadBytes")),
-        FileRow.FormatBytes(statistics.Counters.GetValueOrDefault("Metadata.WriteBytes")), statistics.Counters.GetValueOrDefault("Network.GraphRequests") + statistics.Counters.GetValueOrDefault("Network.RestRequests"));
+    public string IoSummary => statistics == null ? "" : FormatIo(statistics);
     public string IdleInfo => idle?.LastError is { } issue ? L["Error" + issue.Code] + " " + issue.Path
-        : idle?.PausedByUser == true ? L["IdlePaused"] : idle?.Active == true ? L["IdleChecking"] : idle?.LastResult is { } result ? L.Format("IdleChecked", result.VerifiedBlocks, FileRow.FormatBytes(result.ReadBytes)) : L["IdleCheckHint"];
+        : idle?.PausedByUser == true ? L["IdlePaused"] : idle?.Active == true ? L["IdleChecking"] : idle?.LastResult is { } result ? L.Format("IdleChecked", result.VerifiedBlocks, FileRow.FormatBytes(result.ReadBytes, L.Culture)) : L["IdleCheckHint"];
     private void RefreshIdle()
     {
         Raise(nameof(IdleInfo)); CancelCommand.Update();
-        if (idle?.LastError?.Code == "HashCacheMismatch") scan = null;
+        // The mismatch asks for a new Compare: drop the scan once per report. Every operation pauses the idle check (Changed), so
+        // without this the Compare the message asks for would be dropped again before Apply could use it.
+        if (idle?.LastError is { Code: "HashCacheMismatch" } mismatch && !ReferenceEquals(mismatch, handledMismatch)) { handledMismatch = mismatch; scan = null; }
         ApplyCommand.Update();
     }
     public bool ConnectionExpanded { get => connectionExpanded; set => Set(ref connectionExpanded, value); }
@@ -160,10 +174,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
             return rows;
         }
     }
+    // Formatted here with the UI culture: a XAML StringFormat would use the window's default en-US language (10,000 in Vietnamese).
     public IReadOnlyList<SummaryStat> SummaryStats => [
-        new(L["StatTotal"],Rows.Count,"#172C43"),new(L["StatMatch"],Rows.Count(x=>x.Entry.Status==DiffStatus.Match),"#047857"),
-        new(L["StatMissing"],Rows.Count(x=>x.Entry.Status==DiffStatus.MissingLocal),"#086A72"),new(L["StatDifferent"],Rows.Count(x=>x.Entry.IsDifference),"#995E13"),
-        new(L["StatLocal"],Rows.Count(x=>x.Entry.Status==DiffStatus.LocalOnly),"#52657B"),new(L["StatReview"],Rows.Count(x=>x.Entry.Status is DiffStatus.Error or DiffStatus.Unverified),"#6941C6")];
+        new(L["StatTotal"],Rows.Count,"#172C43",L.Culture),new(L["StatMatch"],Rows.Count(x=>x.Entry.Status==DiffStatus.Match),"#047857",L.Culture),
+        new(L["StatMissing"],Rows.Count(x=>x.Entry.Status==DiffStatus.MissingLocal),"#086A72",L.Culture),new(L["StatDifferent"],Rows.Count(x=>x.Entry.IsDifference),"#995E13",L.Culture),
+        new(L["StatLocal"],Rows.Count(x=>x.Entry.Status==DiffStatus.LocalOnly),"#52657B",L.Culture),new(L["StatReview"],Rows.Count(x=>x.Entry.Status is DiffStatus.Error or DiffStatus.Unverified),"#6941C6",L.Culture)];
     public string Error { get => errorFormatter?.Invoke() ?? error; private set { errorFormatter = null; Set(ref error, value); Raise(nameof(Error)); } }
     internal void SetLocalizedError(Func<string> formatter) { errorFormatter = formatter; Raise(nameof(Error)); }
     public string ErrorDetail { get => errorDetail; private set { Set(ref errorDetail, value); CopyErrorCommand?.Update(); } }
@@ -175,7 +190,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public SyncPlan CurrentPlan => DiffService.Plan(Rows.Select(x => x.Entry), Rows.Where(x => x.Selected).Select(x => SafePaths.Key(x.Path)).ToHashSet(), (OverwriteMode)ModeIndex);
     public string Estimate
     {
-        get { var p = CurrentPlan; return L.Format("Estimate", p.Missing, p.Replacements, p.Reused, FileRow.FormatBytes(p.NetworkBytes), FileRow.FormatBytes(p.BackupBytes)); }
+        get { var p = CurrentPlan; return L.Format("Estimate", p.Missing, p.Replacements, p.Reused, FileRow.FormatBytes(p.NetworkBytes, L.Culture), FileRow.FormatBytes(p.BackupBytes, L.Culture)); }
     }
     public AsyncCommand ConnectCommand { get; }
     public AsyncCommand ForgetSignInCommand { get; }
@@ -205,7 +220,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         mappingWarnings = warnings;
         Raise(nameof(MappingWarningText));
     }
-    private void InvalidateConnection() { connected = false; scan = null; Libraries.Clear(); Rows.Clear(); SetMappingWarnings([]); RefreshPlan(); RefreshStartup(); }
+    private void InvalidateConnection() { connected = false; scan = null; installed.Clear(); locallyChanged = new HashSet<string>(); Libraries.Clear(); Rows.Clear(); SetMappingWarnings([]); RefreshPlan(); RefreshStartup(); }
     private void LoadProfileFields() { if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) { ProfileName = Tenant = Client = ""; return; } var p = Profiles[ProfileIndex]; ProfileName = p.Name; Tenant = p.TenantId; Client = p.ClientId; }
     private void AddProfile() { ProfileIndex = -1; ProfileName = ""; Tenant = ""; Client = ""; InvalidateConnection(); }
     private async void SaveProfile()
@@ -293,7 +308,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         }
         ShowCatalogIssues();
         RefreshStartup();
-        statistics = measurements.Snapshot(); Raise(nameof(IoSummary));
+        SetStatistics(measurements.Snapshot(), "Connect");
     }
     private async Task ForgetSignInAsync(CancellationToken ct)
     {
@@ -308,7 +323,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         string site = DiffService.NormalizeSite(SiteUrl), root = LocalRoot; var progress = CreateProgress();
         var options = new ScanOptions(RehashAllLocal, ReadAllRemote);
         scan = await Task.Run(() => new DiffService(reader).ScanAsync(site, root, selected, progress, ct, options: options), ct);
-        statistics = scan.Statistics; RehashAllLocal = false; ReadAllRemote = false;
+        SetStatistics(scan.Statistics, "Compare"); RehashAllLocal = false; ReadAllRemote = false;
         var workspace = new Workspace(site, root);
         // Keep the workspace selection for existing CLI callers without a saved connection.
         LibrarySelection? previous;
@@ -332,8 +347,9 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 { RememberIssue(ex); ShowCatalogIssues(); }
             }
         }
-        var provenance = DiffService.Classify(scan.Entries, await ManifestStore.ReadAllAsync(workspace, ct));
-        locallyChanged = provenance.Where(p => p.Value != Provenance.Pristine).Select(p => p.Key).ToHashSet();
+        // The scan hands over the manifest digest it already holds; loading the manifest again here would block the window.
+        installed = new(scan.Installed ?? new Dictionary<string, InstalledDigest>(), StringComparer.Ordinal);
+        locallyChanged = DiffService.LocallyChangedKeys(scan.Entries, installed);
         Rows.Clear(); foreach (var e in scan.Entries) Rows.Add(new(e, L, () => (OverwriteMode)ModeIndex, RefreshPlan));
         modeIndex = 0; Raise(nameof(ModeIndex));
         reportDirectory = workspace.DataRoot;
@@ -343,6 +359,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             SetLocalizedError(() => L.Format("ScanIssues", issues.Length) + Environment.NewLine + string.Join(Environment.NewLine, issues.Take(20).Select(x => L["Error" + x.Code] + ": " + x.Path)));
         }
         if (scan.Issues.Count > 0) ErrorDetail = string.Join(Environment.NewLine + Environment.NewLine, scan.Issues.Select(x => $"{x.Code}: {x.Path}\n{x.Detail}"));
+        if (handledMismatch != null) idle?.Acknowledge(handledMismatch);
         WorkspaceChanged?.Invoke();
         SetStatus("ScanComplete", Rows.Count, Rows.Count); RefreshPlan(); RefreshStartup();
     }
@@ -354,8 +371,15 @@ public sealed partial class MainViewModel : Observable, IDisposable
         SetStatus("RecheckingFile");
         var result = await Task.Run(() => service.CompareFilesAsync(currentScan.SiteUrl, currentScan.LocalRoot,
             libraries, [row.Path], ct), ct);
+        if (scan == currentScan) ApplyRecheck(row, result);
+    }
+    /// <summary>Shows the result of "Compare this file again" for one row. Separate so the agent smoke can drive it without a network.</summary>
+    internal void ApplyRecheck(FileRow row, ScanResult result)
+    {
+        if (scan is not { } currentScan) return;
         var entry = result.Entries.SingleOrDefault();
-        if (entry == null || entry.Status is DiffStatus.Error or DiffStatus.LocalOnly)
+        bool failed = entry == null || entry.Status is DiffStatus.Error or DiffStatus.LocalOnly;
+        if (failed)
         {
             var issue = entry?.Issue ?? new OperationIssue("RemoteMissing", row.Path);
             entry = FailedEntry(row.Entry, issue);
@@ -364,14 +388,18 @@ public sealed partial class MainViewModel : Observable, IDisposable
         }
 
         int index = Rows.IndexOf(row);
-        if (index < 0 || scan != currentScan) return;
+        if (index < 0) return;
+        if (result.Statistics != null) SetStatistics(result.Statistics, "RecheckFile");
+        // A successful comparison re-classifies this file for the "Locally changed" filter (review item 6.3); a failed one teaches
+        // nothing new, so the file keeps its earlier answer. Update the set before the row is replaced, so the view filters the new row with it.
+        if (!failed) locallyChanged = DiffService.MergeLocallyChanged(locallyChanged, [entry!], DiffService.LocallyChangedKeys([entry!], installed));
         ModeIndex = (int)OverwriteMode.KeepLocal;
-        var replacement = new FileRow(entry, L, () => (OverwriteMode)ModeIndex, RefreshPlan) { Selected = false };
+        var replacement = new FileRow(entry!, L, () => (OverwriteMode)ModeIndex, RefreshPlan) { Selected = false };
         Rows[index] = replacement;
         SelectedRow = replacement;
         scan = currentScan with { Entries = Rows.Select(x => x.Entry).ToArray(), IsPartial = true };
         reportDirectory = result.ReportDirectory ?? reportDirectory;
-        SetStatus(entry.Status == DiffStatus.Error ? "Failed" : "FileRechecked");
+        SetStatus(entry!.Status == DiffStatus.Error ? "Failed" : "FileRechecked");
         RefreshPlan();
     }
 
@@ -385,7 +413,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         // Clicking Apply after the explicit mode/selection and estimate is the user's authorization.
         var progress = CreateProgress();
         var result = await Task.Run(() => new SyncEngine(reader).ApplyAsync(scan, plan, progress, ct), ct);
-        statistics = result.Statistics;
+        SetStatistics(result.Statistics, "Apply");
         reportDirectory = result.RunDirectory;
         var completedResults = result.Results.Where(r => r.Status is "Verified" or "DownloadedUnverified").ToDictionary(r => SafePaths.Key(r.Path));
         var success = completedResults.Keys.ToHashSet();
@@ -394,6 +422,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
             var row = Rows[i]; if (!success.Contains(SafePaths.Key(row.Path))) continue;
             var e = row.Entry;
             var completed = completedResults[SafePaths.Key(row.Path)];
+            // The manifest now records exactly these bytes as the verified SharePoint version.
+            installed[SafePaths.Key(row.Path)] = new(completed.NewSha256 ?? throw new InvalidOperationException("Successful transfer has no installed hash: " + row.Path), completed.SharePointHash);
             var latest = completed.InstalledRemote ?? throw new InvalidOperationException("Successful transfer has no installed metadata: " + row.Path);
             Rows[i] = new(new()
             {
@@ -426,6 +456,9 @@ public sealed partial class MainViewModel : Observable, IDisposable
             string errors = Path.Combine(reportDirectory, "errors");
             ErrorDetail = Directory.Exists(errors) ? string.Join(Environment.NewLine, Directory.GetFiles(errors, "*.json").Select(File.ReadAllText)) : Error;
         }
+        // Rows now hold the installed versions; drop the superseded scan entries. The view is partial, so a second Apply without
+        // a new Compare never runs retention (the same rule as after "Compare this file again").
+        scan = scan with { Entries = Rows.Select(x => x.Entry).ToArray(), IsPartial = true };
         SetStatus(result.Cancelled || result.StopReason != null ? "Cancelled" : "ApplyComplete", success.Count, result.Results.Count);
         WorkspaceChanged?.Invoke();
         await File.WriteAllTextAsync(Path.Combine(reportDirectory, "summary.txt"), L.Format("ReportSummary", success.Count, failed.Length, result.Results.Sum(x => x.BytesDownloaded), reportDirectory), CancellationToken.None);
@@ -590,6 +623,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         Libraries.Clear();
         foreach (var library in outcome.Libraries) { var row = new LibraryRow(library); row.PropertyChanged += (_, _) => { scan = null; Rows.Clear(); RefreshPlan(); }; Libraries.Add(row); }
         scan = outcome.Scan; locallyChanged = outcome.LocallyChangedKeys;
+        installed = new(outcome.Scan.Installed ?? new Dictionary<string, InstalledDigest>(), StringComparer.Ordinal);
         SetMappingWarnings(outcome.MappingWarnings);
         Rows.Clear(); foreach (var e in scan.Entries) Rows.Add(new(e, L, () => (OverwriteMode)ModeIndex, RefreshPlan));
         connected = true; ConnectionExpanded = false; modeIndex = 0; Raise(nameof(ModeIndex));
@@ -598,7 +632,10 @@ public sealed partial class MainViewModel : Observable, IDisposable
     }
     public void Dispose() { if (idle != null) idle.Changed -= RefreshIdle; cancellation?.Cancel(); reader?.Dispose(); }
 }
-public sealed record SummaryStat(string Label, int Value, string Color);
+public sealed record SummaryStat(string Label, int Value, string Color, System.Globalization.CultureInfo Culture)
+{
+    public string Text => Value.ToString("N0", Culture);
+}
 public sealed record MetadataDisplay(string Label, string Value);
 /// <summary>Synthetic data shared by --demo, the UI smoke and the agent smoke (no network, no real paths).</summary>
 internal static class DemoData
@@ -627,7 +664,8 @@ internal static class DemoData
     public static CheckOutcome Outcome()
     {
         var scan = Scan(); var manifest = Manifest(scan);
-        var changed = DiffService.Classify(scan.Entries, manifest).Where(p => p.Value != Provenance.Pristine).Select(p => p.Key).ToHashSet();
+        scan = scan with { Installed = DiffService.Digest(manifest) };
+        var changed = DiffService.LocallyChangedKeys(scan.Entries, scan.Installed);
         return new(scan, [Library], [], DiffService.Summarize(scan, manifest, 0, 0, false), changed);
     }
 }

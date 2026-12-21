@@ -326,7 +326,9 @@ Local-only files: untouched.</value>
   <data name="ErrorWorkspaceBusy" xml:space="preserve"><value>Another compare or sync is using this mirror. Wait for it to finish, then try again.</value></data>
   <data name="ErrorStaleInstallTemp" xml:space="preserve"><value>Leftover temporary install file from an interrupted sync. It is not compared or deleted; check it, then remove it yourself.</value></data>
   <data name="ErrorNoLibrariesSelected" xml:space="preserve"><value>No library is selected for this site. Open the main window, tick the libraries and click Compare.</value></data>
-  <data name="ErrorAgentNotReady" xml:space="preserve"><value>This site and folder have not been compared yet. Click Compare once in the main window.</value></data>
+  <data name="ErrorAgentNotReady" xml:space="preserve"><value>The saved library selection for this site and folder is missing or damaged. Click Compare in the main window to save it again.</value></data>
+  <data name="ErrorBackgroundCheckOff" xml:space="preserve"><value>The check at Windows sign-in is turned off. To use it, open the main window, finish a Compare without issues, then turn on "Check for changes when I sign in to Windows"; otherwise choose Exit in the tray menu.</value></data>
+  <data name="ErrorPinnedTargetChanged" xml:space="preserve"><value>The pinned connection or libraries changed after this check, so nothing was downloaded. Click Retry to check the current target.</value></data>
   <data name="ErrorRequestTimeout" xml:space="preserve"><value>SharePoint did not answer in time. The connection may be slow; try again later.</value></data>
   <data name="ErrorServiceUnavailable" xml:space="preserve"><value>SharePoint is busy or temporarily unavailable. Try again later.</value></data>
   <data name="ErrorSignInRequired" xml:space="preserve"><value>Microsoft sign-in is required. Click Sign in; the browser opens only when you ask.</value></data>
@@ -580,4 +582,49 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="LibraryMappingHistoryTitle" xml:space="preserve"><value>Previous library folder found</value></data>
   <data name="LibraryMappingHistoryWarning" xml:space="preserve"><value>{0} ({1}) previously used {2}. Its current folder is {3}. Check library-mappings.json before syncing.</value></data>
   <data name="LibraryMappingMoreWarnings" xml:space="preserve"><value>Open Details to see all library folder warnings.</value></data>
+  <data name="Settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="TechnicalInfoMenu" xml:space="preserve"><value>Check technical information…</value></data>
+  <data name="TechnicalInfo" xml:space="preserve"><value>Technical information</value></data>
+  <data name="TechnicalInfoHint" xml:space="preserve"><value>Figures for monitoring and for bug reports. This window only reads local figures: it does not contact SharePoint or change any file.</value></data>
+  <data name="TechMemory" xml:space="preserve"><value>App memory (updated every second)</value></data>
+  <data name="TechWorkingSet" xml:space="preserve"><value>In RAM now (working set)</value></data>
+  <data name="TechPrivateBytes" xml:space="preserve"><value>Private memory committed (private bytes)</value></data>
+  <data name="TechPeak" xml:space="preserve"><value>Peak since start</value></data>
+  <data name="TechPeakValue" xml:space="preserve"><value>RAM {0} · private {1}</value></data>
+  <data name="TechManagedHeap" xml:space="preserve"><value>.NET heap after the last collection</value></data>
+  <data name="TechManagedHeapValue" xml:space="preserve"><value>{0} · large objects (LOH) {1} · fragmented {2} · collection #{3:N0}</value></data>
+  <data name="TechCollections" xml:space="preserve"><value>Garbage collections (generation 0 / 1 / 2)</value></data>
+  <data name="TechCollectionsValue" xml:space="preserve"><value>{0:N0} / {1:N0} / {2:N0}</value></data>
+  <data name="TechRows" xml:space="preserve"><value>Rows in the file list</value></data>
+  <data name="TechMemoryHint" xml:space="preserve"><value>Task Manager's Memory column counts only the private memory currently in RAM, so it is usually lower than private memory committed. Here 1 GB = 1,000,000,000 bytes.</value></data>
+  <data name="TechNow" xml:space="preserve"><value>Current activity</value></data>
+  <data name="TechLastCompare" xml:space="preserve"><value>Last Compare</value></data>
+  <data name="TechComparedAt" xml:space="preserve"><value>Compared at</value></data>
+  <data name="TechNotCompared" xml:space="preserve"><value>No Compare in this session yet.</value></data>
+  <data name="TechHashes" xml:space="preserve"><value>Local hashes</value></data>
+  <data name="TechRemoteRead" xml:space="preserve"><value>SharePoint reads</value></data>
+  <data name="TechLastScanFile" xml:space="preserve"><value>Last scan figures (last-scan-io.json)</value></data>
+  <data name="TechFileWritten" xml:space="preserve"><value>{0} (written {1})</value></data>
+  <data name="TechFileMissing" xml:space="preserve"><value>This file does not exist yet.</value></data>
+  <data name="TechFileUnreadable" xml:space="preserve"><value>Cannot read the file: {0}</value></data>
+  <data name="TechIo" xml:space="preserve"><value>Reads and writes</value></data>
+  <data name="TechIoLast" xml:space="preserve"><value>Last operation</value></data>
+  <data name="TechIoSource" xml:space="preserve"><value>{0} finished at {1}</value></data>
+  <data name="TechIoNone" xml:space="preserve"><value>No operation in this session yet.</value></data>
+  <data name="TechIoTotals" xml:space="preserve"><value>Read and write figures</value></data>
+  <data name="TechIoLive" xml:space="preserve"><value>Running ({0})</value></data>
+  <data name="TechDownloaded" xml:space="preserve"><value>Content downloaded</value></data>
+  <data name="TechDownloadedValue" xml:space="preserve"><value>Downloaded {0} in {1:N0} requests</value></data>
+  <data name="TechWorkspaceFiles" xml:space="preserve"><value>Workspace data files (_SPDiff folder)</value></data>
+  <data name="TechRemoteStateFolder" xml:space="preserve"><value>remote-state\ ({0:N0} files)</value></data>
+  <data name="TechApp" xml:space="preserve"><value>Application</value></data>
+  <data name="TechVersion" xml:space="preserve"><value>Version</value></data>
+  <data name="TechStarted" xml:space="preserve"><value>Started</value></data>
+  <data name="TechSettingsFolder" xml:space="preserve"><value>Settings folder</value></data>
+  <data name="TechDataFolder" xml:space="preserve"><value>Data folder</value></data>
+  <data name="TechSafety" xml:space="preserve"><value>Backup rules</value></data>
+  <data name="TechCopy" xml:space="preserve"><value>Copy details</value></data>
+  <data name="TechCopied" xml:space="preserve"><value>Copied to the clipboard.</value></data>
+  <data name="TechCopyFailed" xml:space="preserve"><value>Could not copy because the clipboard is busy. Try again.</value></data>
+  <data name="TechRefresh" xml:space="preserve"><value>Refresh</value></data>
 </root>

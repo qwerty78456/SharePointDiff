@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 7.4
 [CmdletBinding()]
 param()
 
@@ -7,22 +7,27 @@ $root = Split-Path -Parent $PSScriptRoot
 [xml]$project = Get-Content -LiteralPath (Join-Path $root 'src/SharePointDiff.App/SharePointDiff.App.csproj') -Raw
 $version = [string]$project.Project.PropertyGroup.Version
 if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw 'Invalid release version.' }
+# The embedded Windows manifest carries the version too (4 parts); a stale value is caught before anything is built.
+[xml]$appManifest = Get-Content -LiteralPath (Join-Path $root 'src/SharePointDiff.App/app.manifest') -Raw
+$manifestVersion = ($version -split '-')[0] + '.0'
+if ($appManifest.assembly.assemblyIdentity.version -ne $manifestVersion) { throw "app.manifest version must be $manifestVersion." }
 
 # Explicit allowlist: never include settings, caches, project records or unrelated publish output.
 $files = @('SharePointDiff.exe', 'README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'docs/Verification.md', 'samples/settings.example.json', "docs/releases/v$version.md")
 $notes = Join-Path $root "docs/releases/v$version.md"
 if (-not (Test-Path -LiteralPath $notes -PathType Leaf)) { throw "Release notes are missing: $notes" }
+$output = Join-Path $root "dist/v$version"
+$name = "SharePointDiff-$version-win-x64.zip"
+$destination = Join-Path $output $name
+# Checked before publishing, so an existing release never causes publish\win-x64 to be rebuilt for nothing.
+if (Test-Path -LiteralPath $destination) { throw "Package already exists; review it before rebuilding: $destination" }
 & (Join-Path $PSScriptRoot 'Publish.ps1')
 
 $published = Join-Path $root 'publish/win-x64'
 foreach ($relative in $files) {
     if (-not (Test-Path -LiteralPath (Join-Path $published $relative) -PathType Leaf)) { throw "Package file is missing: $relative" }
 }
-$output = Join-Path $root "dist/v$version"
 [IO.Directory]::CreateDirectory($output) | Out-Null
-$name = "SharePointDiff-$version-win-x64.zip"
-$destination = Join-Path $output $name
-if (Test-Path -LiteralPath $destination) { throw "Package already exists; review it before rebuilding: $destination" }
 $temporary = Join-Path $output ('.package-' + [Guid]::NewGuid().ToString('N') + '.tmp')
 
 try {

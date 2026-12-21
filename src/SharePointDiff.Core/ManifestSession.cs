@@ -2,7 +2,14 @@ using System.Text.Json;
 
 namespace SharePointDiff.Core;
 
-internal sealed record ManifestEnvelope(int FormatVersion, long LastSequence, Dictionary<string, InstalledRecord>? Records);
+/// <summary>The records of the v2 manifest. A type of its own, so the serializer's streaming dictionary converter reads and writes it:
+/// ManifestDictionaryConverter (legacy v1) would build the whole ~300 MB document in memory at every checkpoint.</summary>
+internal sealed class ManifestRecords : Dictionary<string, InstalledRecord>
+{
+    public ManifestRecords() : base(StringComparer.Ordinal) { }
+    public ManifestRecords(IDictionary<string, InstalledRecord> records) : base(records, StringComparer.Ordinal) { }
+}
+internal sealed record ManifestEnvelope(int FormatVersion, long LastSequence, ManifestRecords? Records);
 internal sealed record CommitJournal(long Sequence, InstalledRecord Installed, FileHashes Hashes, TransferResult Result);
 internal sealed record JournalRange(long First, long Last);
 internal sealed record CommitIntent(string RelativePath, string? BackupPath, string? OldSha256, string NewSha256, RemoteFile Remote, string? ReplacedPath = null);
@@ -12,18 +19,23 @@ public sealed class ManifestSession : IAsyncDisposable
 {
     private readonly Workspace workspace;
     private readonly SemaphoreSlim gate = new(1, 1);
-    private readonly Dictionary<string, InstalledRecord> records;
+    /// <summary>A checkpoint rewrites the whole manifest. The committed/ journals already make every commit durable and are replayed on open,
+    /// so the file is rewritten at most once a minute (or after many commits) and at the end, not every few seconds.</summary>
+    internal static TimeSpan CheckpointInterval = TimeSpan.FromSeconds(60);
+    internal const int CheckpointCommits = 2000;
+    private readonly ManifestRecords records;
     private readonly Dictionary<JsonElement, string> schemaHashes = [];
     private readonly CancellationTokenSource timerStop = new();
     private Task timer = Task.CompletedTask;
     private Exception? timerFailure;
     private long lastSequence, nextSequence;
     private int dirty;
+    private long lastCheckpoint = Environment.TickCount64;
     private bool disposed;
     public List<OperationIssue> RecoveryIssues { get; } = [];
     internal Exception? PrimaryFailure { get; set; }
     private string PathName => Path.Combine(workspace.DataRoot, "installed-manifest.json");
-    private ManifestSession(Workspace workspace, Dictionary<string, InstalledRecord> records, long sequence)
+    private ManifestSession(Workspace workspace, ManifestRecords records, long sequence)
     {
         this.workspace = workspace; this.records = records; lastSequence = sequence;
     }
@@ -53,23 +65,37 @@ public sealed class ManifestSession : IAsyncDisposable
         }
         catch { await session.StopTimerAsync(); session.gate.Dispose(); session.timerStop.Dispose(); throw; }
     }
-    internal static (Dictionary<string, InstalledRecord> Records, long Sequence, bool Legacy) Load(Workspace workspace)
+    internal static (ManifestRecords Records, long Sequence, bool Legacy) Load(Workspace workspace)
     {
         string path = Path.Combine(workspace.DataRoot, "installed-manifest.json");
         IoMetrics.Add("Manifest.Loads");
-        var envelope = JsonFiles.Read<ManifestEnvelope>(path);
-        if (envelope?.FormatVersion == 2 && envelope.Records != null) return (envelope.Records, envelope.LastSequence, false);
+        var envelope = ReadStore<ManifestEnvelope>(path);
+        if (envelope?.FormatVersion == 2 && envelope.Records != null) return (WithoutNullRecords(envelope.Records), envelope.LastSequence, false);
         if (envelope is { FormatVersion: > 2 }) throw new OperationException("MetadataStoreCorrupt", path);
-        return (envelope == null ? [] : JsonFiles.Read<Dictionary<string, InstalledRecord>>(path) ?? [], 0, envelope != null);
+        if (envelope == null) return (new ManifestRecords(), 0, false);
+        return (WithoutNullRecords(new ManifestRecords(ReadStore<Dictionary<string, InstalledRecord>>(path) ?? [])), 0, true);
+    }
+    /// <summary>A JSON null record (hand edit, damage) names no verified version: dropped on load, like an absent key,
+    /// so no reader (digest, matches, retention) faults on it. The app itself never writes one.</summary>
+    private static ManifestRecords WithoutNullRecords(ManifestRecords records)
+    {
+        foreach (string key in records.Where(p => p.Value is null).Select(p => p.Key).ToArray()) records.Remove(key);
+        return records;
+    }
+    /// <summary>A damaged manifest, journal or counter is an expected failure like a damaged schema, never a programming fault; the file is left as it is.</summary>
+    private static T? ReadStore<T>(string path)
+    {
+        try { return JsonFiles.Read<T>(path); }
+        catch (JsonException ex) { throw new OperationException("MetadataStoreCorrupt", path, ex); }
     }
     public async Task ReserveAsync(string run, int count, CancellationToken ct)
     {
         string counterPath = Path.Combine(workspace.DataRoot, "commit-sequence.json");
-        var counter = JsonFiles.Read<JournalRange>(counterPath);
+        var counter = ReadStore<JournalRange>(counterPath);
         long highest = Math.Max(lastSequence, counter?.Last ?? 0);
         string runs = Path.Combine(workspace.DataRoot, "runs");
         foreach (string directory in RunDirectories(runs))
-            highest = Math.Max(highest, JsonFiles.Read<JournalRange>(Path.Combine(directory, "journal-range.json"))?.Last ?? 0);
+            highest = Math.Max(highest, ReadStore<JournalRange>(Path.Combine(directory, "journal-range.json"))?.Last ?? 0);
         nextSequence = highest;
         await JsonFiles.WriteAsync(counterPath, new JournalRange(highest + 1, checked(highest + count)), ct);
         await JsonFiles.WriteAsync(Path.Combine(run, "journal-range.json"), new JournalRange(highest + 1, checked(highest + count)), ct);
@@ -86,18 +112,26 @@ public sealed class ManifestSession : IAsyncDisposable
         try { ThrowTimerFailure(); return new Dictionary<string, InstalledRecord>(records); }
         finally { gate.Release(); }
     }
+    /// <summary>The two fields <see cref="DiffService.Classify(IEnumerable{DiffEntry}, IReadOnlyDictionary{string, InstalledDigest})"/> needs, per record.</summary>
+    public async Task<IReadOnlyDictionary<string, InstalledDigest>> DigestAsync(CancellationToken ct)
+    {
+        await gate.WaitAsync(ct);
+        try { ThrowTimerFailure(); return records.ToDictionary(p => p.Key, p => InstalledDigest.Of(p.Value), StringComparer.Ordinal); }
+        finally { gate.Release(); }
+    }
     public async Task RecordCommitAsync(string run, RemoteFile remote, FileHashes hashes, TransferResult result, string source)
     {
         await gate.WaitAsync(CancellationToken.None);
         try
         {
-            ThrowTimerFailure();
             var installed = new InstalledRecord(remote.RelativePath, hashes.Sha256, remote.QuickXorHash, remote.ETag, DateTimeOffset.Now, remote, source);
             long sequence = ++nextSequence;
             await JsonFiles.WriteAsync(Path.Combine(run, "committed", JsonFiles.StableId(remote.RelativePath) + ".json"),
-                new CommitJournal(sequence, installed, hashes, result), CancellationToken.None);
+                new CommitJournal(sequence, installed, hashes, result), CancellationToken.None, compact: true);
+            // The journal above is durable; the manifest file follows at the next checkpoint (CheckpointTimerAsync, FlushAsync).
             records[SafePaths.Key(remote.RelativePath)] = installed; lastSequence = Math.Max(lastSequence, sequence); dirty++;
-            if (dirty >= 50) await CheckpointInsideAsync();
+            // The file was already swapped in: journal it first, then stop the run if a timer checkpoint failed.
+            ThrowTimerFailure();
         }
         finally { gate.Release(); }
     }
@@ -140,17 +174,29 @@ public sealed class ManifestSession : IAsyncDisposable
         try { ThrowTimerFailure(); await CheckpointInsideAsync(); }
         finally { gate.Release(); }
     }
+    /// <summary>Timer checkpoint: only when enough time passed or many commits are waiting.</summary>
+    private async Task FlushIfDueAsync()
+    {
+        await gate.WaitAsync(CancellationToken.None);
+        try
+        {
+            ThrowTimerFailure();
+            if (dirty >= CheckpointCommits || (dirty > 0 && TimeSpan.FromMilliseconds(Environment.TickCount64 - lastCheckpoint) >= CheckpointInterval))
+                await CheckpointInsideAsync();
+        }
+        finally { gate.Release(); }
+    }
     private async Task CheckpointInsideAsync()
     {
         if (dirty == 0) return;
-        try { await JsonFiles.WriteAsync(PathName, new ManifestEnvelope(2, lastSequence, records), CancellationToken.None); }
+        try { await JsonFiles.WriteAsync(PathName, new ManifestEnvelope(2, lastSequence, records), CancellationToken.None, compact: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new OperationException("ManifestWriteFailed", PathName, ex); }
-        IoMetrics.Add("Manifest.Checkpoints"); dirty = 0;
+        IoMetrics.Add("Manifest.Checkpoints"); dirty = 0; lastCheckpoint = Environment.TickCount64;
     }
     private async Task CheckpointTimerAsync()
     {
         using var ticks = new PeriodicTimer(TimeSpan.FromSeconds(5));
-        try { while (await ticks.WaitForNextTickAsync(timerStop.Token)) await FlushAsync(); }
+        try { while (await ticks.WaitForNextTickAsync(timerStop.Token)) await FlushIfDueAsync(); }
         catch (OperationCanceledException) when (timerStop.IsCancellationRequested) { }
         catch (Exception ex) { timerFailure = ex; }
     }
@@ -164,14 +210,14 @@ public sealed class ManifestSession : IAsyncDisposable
         foreach (string run in RunDirectories(Path.Combine(workspace.DataRoot, "runs")))
         {
             ct.ThrowIfCancellationRequested();
-            var range = JsonFiles.Read<JournalRange>(Path.Combine(run, "journal-range.json"));
+            var range = ReadStore<JournalRange>(Path.Combine(run, "journal-range.json"));
             if (range == null || range.Last > lastSequence)
             {
                 string commits = Path.Combine(run, "committed");
                 if (Directory.Exists(commits) && (File.GetAttributes(commits) & FileAttributes.ReparsePoint) == 0)
                     foreach (string path in Directory.EnumerateFiles(commits, "*.json", NoLinks))
                     {
-                        var journal = JsonFiles.Read<CommitJournal>(path);
+                        var journal = ReadStore<CommitJournal>(path);
                         if (journal is { Sequence: > 0, Installed: not null, Hashes: not null } && journal.Sequence > lastSequence)
                         {
                             if (journal.Hashes.Sha256 != journal.Installed.Sha256 || !journal.Installed.Remote.Metadata.Complete)
@@ -187,7 +233,7 @@ public sealed class ManifestSession : IAsyncDisposable
             foreach (string intentPath in Directory.EnumerateFiles(intents, "*.json", NoLinks))
             {
                 if (File.Exists(Path.Combine(run, "committed", Path.GetFileName(intentPath)))) continue;
-                var intent = JsonFiles.Read<CommitIntent>(intentPath);
+                var intent = ReadStore<CommitIntent>(intentPath);
                 if (intent == null) continue;
                 string destination = SafePaths.Resolve(workspace.LocalRoot, intent.RelativePath);
                 FileHashes? actual = File.Exists(destination) ? await FileHashing.ComputeAsync(destination, ct) : null;

@@ -6,6 +6,66 @@ namespace SharePointDiff.Tests;
 
 public sealed class ManifestOptimizationTests
 {
+    private sealed class RecordingStream : Stream
+    {
+        public long Total { get; private set; }
+        public int Writes { get; private set; }
+        public long Largest { get; private set; }
+        public override void Write(byte[] buffer, int offset, int count) => Record(count);
+        public override void Write(ReadOnlySpan<byte> buffer) => Record(buffer.Length);
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default) { Record(buffer.Length); return ValueTask.CompletedTask; }
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct) { Record(count); return Task.CompletedTask; }
+        private void Record(int count) { if (count == 0) return; Writes++; Total += count; Largest = Math.Max(Largest, count); }
+        public override bool CanRead => false; public override bool CanSeek => false; public override bool CanWrite => true;
+        public override long Length => Total; public override long Position { get => Total; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+    private static ManifestRecords LargeRecords(int count)
+    {
+        var values = JsonSerializer.SerializeToElement(Enumerable.Range(0, 40).ToDictionary(i => "Field" + i, i => "Value " + i + " " + new string('x', 90)));
+        var schema = JsonSerializer.SerializeToElement(new[] { new { InternalName = "Field0", Title = "Field 0", TypeAsString = "Text", Hidden = false, ReadOnlyField = false, FromBaseType = false } });
+        var records = new ManifestRecords();
+        for (int i = 0; i < count; i++)
+        {
+            var remote = Fixture.Remote("Docs/File " + i + ".pdf", [(byte)i], metadata: new(values, values, schema, true, ObservedAt: DateTimeOffset.UnixEpoch));
+            records[SafePaths.Key(remote.RelativePath)] = new(remote.RelativePath, new string('A', 64), remote.QuickXorHash, remote.ETag, DateTimeOffset.UnixEpoch, remote, "Downloaded");
+        }
+        return records;
+    }
+    /// <summary>A checkpoint must stream: version 1.4.1 built the whole ~300 MB manifest in one pooled buffer before writing a byte.</summary>
+    [Fact]
+    public async Task CheckpointStreamsTheManifestInsteadOfBuildingItInMemory()
+    {
+        var stream = new RecordingStream();
+        await JsonSerializer.SerializeAsync(stream, new ManifestEnvelope(2, 7, LargeRecords(2000)), JsonFiles.MachineOptions);
+        Assert.True(stream.Total > 8_000_000, "manifest too small for the test: " + stream.Total);
+        Assert.True(stream.Writes > 50 && stream.Largest <= 1024 * 1024, $"not streamed: {stream.Writes} writes, largest {stream.Largest} of {stream.Total} bytes");
+    }
+    /// <summary>A large manifest is parsed from the file stream (no whole-file string), including the indented form 1.4.1 wrote.</summary>
+    [Fact]
+    public async Task LargeIndentedManifestIsStreamedAndReadBack()
+    {
+        using var f = new Fixture(); var workspace = new Workspace(Fixture.Site, f.Root);
+        var records = LargeRecords(1500);
+        string path = Path.Combine(workspace.DataRoot, "installed-manifest.json");
+        await JsonFiles.WriteAsync(path, new ManifestEnvelope(2, 42, records)); // indented, as 1.4.1 wrote it
+        long length = new FileInfo(path).Length;
+        Assert.True(length > JsonFiles.StreamReadThreshold);
+        using var metrics = IoMetrics.Begin("ManifestLoad"); using var scope = SchemaStorage.Begin(workspace);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var (loaded, sequence, legacy) = ManifestSession.Load(workspace);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal((records.Count, 42L, false), (loaded.Count, sequence, legacy));
+        var sample = SafePaths.Key("Docs/File 777.pdf");
+        Assert.True(JsonElement.DeepEquals(records[sample].Remote.Metadata.Fields, loaded[sample].Remote.Metadata.Fields));
+        Assert.Equal(records[sample].Sha256, loaded[sample].Sha256);
+        Assert.Equal(1, metrics.Snapshot().Counters["Metadata.StreamReads"]);
+        // Reading the text first cost about 2x the file as a string, 2x again for its builder and 3x for transcoding.
+        Assert.True(allocated < 3 * length, $"allocated {allocated:N0} bytes to load a {length:N0}-byte manifest");
+    }
     [Fact]
     public async Task SharedSchemaIsReadOnlyOnceAcrossManyJournalOrBackupRecordsInOneOperation()
     {
@@ -28,13 +88,15 @@ public sealed class ManifestOptimizationTests
         var workspace = new Workspace(Fixture.Site, f.Root);
         var io = JsonFiles.Read<IoStatistics>(Path.Combine(result.RunDirectory, "io.json"))!;
         Assert.Equal(1, io.Counters["Manifest.Loads"]);
-        Assert.InRange(io.Counters["Manifest.Checkpoints"], 3, 5);
+        // Durability comes from the committed/ journals; the whole manifest is rewritten once at the end, not every 50 commits.
+        Assert.Equal(1, io.Counters["Manifest.Checkpoints"]);
         Assert.Single(Directory.GetFiles(Path.Combine(workspace.DataRoot, "schemas"), "*.json"));
         var records = await ManifestStore.ReadAllAsync(workspace, default);
         Assert.Equal(120, records.Count);
         Assert.All(records.Values, r => Assert.Equal("B", r.Remote.Metadata.Fields.GetProperty("Revision").GetString()));
         string manifestText = File.ReadAllText(Path.Combine(workspace.DataRoot, "installed-manifest.json"));
-        Assert.Contains("\"FormatVersion\": 2", manifestText); Assert.DoesNotContain("TypeAsString", manifestText);
+        Assert.StartsWith("{\"FormatVersion\":2,\"LastSequence\":", manifestText); Assert.DoesNotContain("TypeAsString", manifestText);
+        Assert.DoesNotContain("\n", manifestText); // machine file: written compactly
     }
 
     [Fact]

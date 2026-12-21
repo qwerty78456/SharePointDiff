@@ -8,7 +8,7 @@
 
 Thư viện đi kèm / Bundled dependencies: [Third-party notices](THIRD-PARTY-NOTICES.md).
 
-Bản vá 1.4.1 / Patch 1.4.1: [Ghi chú song ngữ / Bilingual release notes](docs/releases/v1.4.1.md) · [Changelog](https://github.com/qwerty78456/SharePointDiff/blob/main/CHANGELOG.md).
+Phiên bản 1.5.0 / Version 1.5.0: [Ghi chú song ngữ / Bilingual release notes](docs/releases/v1.5.0.md) · [Changelog](https://github.com/qwerty78456/SharePointDiff/blob/main/CHANGELOG.md).
 
 Ứng dụng Windows **C# / WPF / .NET 10**, giao diện **Tiếng Việt và English**, để đối chiếu thư mục local với SharePoint Online bằng hash, tải tệp thiếu và thay các bản khác biệt theo lựa chọn của người dùng.
 
@@ -29,7 +29,7 @@ Chạy trên Windows x64. Từ 1.4.0, EXE đã có sẵn .NET 10 Desktop Runtime
 
 Tải ZIP Windows x64 hoặc EXE đứng riêng từ [GitHub Releases](https://github.com/qwerty78456/SharePointDiff/releases). Nếu tải ZIP, giải nén rồi mở `SharePointDiff.exe`. Trong PowerShell, chạy `Get-FileHash -Algorithm SHA256 -LiteralPath .\SharePointDiff.exe` và đối chiếu mã trong `SHA256SUMS.txt`. Với ZIP, dùng tên ZIP trong lệnh. Nếu build từ mã nguồn, EXE nằm ở `publish\win-x64\SharePointDiff.exe`.
 
-Tệp `SHA256SUMS.txt` cạnh bản tải ghi SHA-256 của ZIP. Có thể đối chiếu bằng `Get-FileHash -Algorithm SHA256 <đường-dẫn-ZIP>`; thao tác kiểm tra này là tuỳ chọn và không cần thiết để chạy ứng dụng.
+Tệp `SHA256SUMS.txt` ghi SHA-256 của cả ZIP và `SharePointDiff.exe` (EXE đứng riêng và EXE trong ZIP là cùng một tệp). Thao tác kiểm tra này là tuỳ chọn và không cần thiết để chạy ứng dụng.
 
 Ứng dụng mặc định tiếng Việt. Bộ chọn **Tiếng Việt / English** ở góc trên phải đổi ngôn ngữ ngay, không mất lựa chọn tệp hoặc dừng tác vụ. Tên tệp, hash, tên cột và giá trị gốc SharePoint không bị dịch.
 
@@ -52,7 +52,7 @@ Nếu app đang có `AllSites.FullControl` (toàn quyền, có thể thêm/sửa
 
 Ứng dụng dùng MSAL.NET và trình duyệt hệ thống, hỗ trợ MFA. Không dùng device-code login, không yêu cầu tắt Security Defaults và không tự đăng ký ứng dụng hay cấp quyền. Một Client ID chỉ dùng được tại tenant nơi nó được đăng ký hoặc chấp thuận phù hợp.
 
-Để lấy cấu hình từ 1.3.2, mở **Lịch sử → Nhập cấu hình cũ**, chọn tệp (thường là %LOCALAPPDATA%\SharePointDiff\settings.json), xem trước các hồ sơ, site và thư mục rồi xác nhận. Cũng có thể chọn trực tiếp sp_chuanhoa\cauhinh\cauhinh.json. Bản 1.3.2 lưu được một kết nối gần nhất. Nếu còn danh sách thư viện trong thư mục dữ liệu của kết nối, chương trình nhập cả các ID đã chọn. Nhập lại cùng tệp sẽ giữ một mục cho mỗi kết nối.
+Để lấy cấu hình từ 1.3.2, mở **Lịch sử → Nhập cấu hình cũ**, chọn tệp (thường là %LOCALAPPDATA%\SharePointDiff\settings.json), xem trước các hồ sơ, site và thư mục rồi xác nhận. Cũng có thể chọn trực tiếp sp_chuanhoa\cauhinh\cauhinh.json. Bản 1.3.2 lưu được một kết nối gần nhất. Nếu còn danh sách thư viện trong thư mục dữ liệu của kết nối, chương trình nhập cả các ID đã chọn. Nhập lại cùng tệp sẽ giữ một mục cho mỗi kết nối. Ngôn ngữ, các tùy chọn và **Kiểm tra thay đổi khi đăng nhập Windows** không được nhập theo: hãy chọn lại, rồi So sánh một lần và bật lại kiểm tra nếu cần.
 
 ### 3. Kết nối một site
 
@@ -61,11 +61,11 @@ Nếu app đang có `AllSites.FullControl` (toàn quyền, có thể thêm/sửa
 3. Chọn thư mục local tương ứng. Thư mục phải tồn tại; chọn thư mục thông thường thay vì gốc ổ đĩa hay symbolic link/junction.
 4. Chọn hồ sơ có sẵn; hoặc bấm **Thêm**, mở **Chỉnh hồ sơ đăng nhập**, nhập tên hồ sơ, Tenant ID/tên miền và Entra Client ID, rồi **Lưu hồ sơ**.
 5. Bấm **Kết nối** và hoàn tất đăng nhập Microsoft. Tài khoản phải có quyền vào site; có thể cần hai lượt cấp token cho Graph và SharePoint, dùng cùng phiên đăng nhập.
-6. Chọn các thư viện cần đối chiếu. Thư viện tài liệu không ẩn được chọn mặc định. Sau kết nối, phần cấu hình thu gọn để nhường chỗ cho bảng.
+6. Chọn các thư viện cần đối chiếu. Nếu kết nối chưa lưu nhóm thư viện, mọi thư viện tài liệu không ẩn được chọn sẵn; nếu đã lưu, chỉ nhóm đó được chọn, nên thư viện mới trên site cần tự tích. Sau kết nối, phần cấu hình thu gọn để nhường chỗ cho bảng, trừ khi có thư viện cần chọn lại.
 
 ### Lịch sử, hồ sơ và chuyển máy
 
-Mở **Lịch sử** cạnh ô site. Chọn một kết nối rồi bấm **Mở kết nối** để lấy lại cả nhóm thư viện. Hoặc mở rộng dòng, chọn một thư viện rồi bấm **Mở riêng thư viện này**. Kiểm tra site, thư mục và hồ sơ, sau đó bấm **Kết nối**. Nếu mất quyền truy cập, giao diện hiện tên thư viện cần chọn lại. **Xóa khỏi lịch sử** chỉ xóa dòng kết nối.
+Mở **Lịch sử** cạnh ô site. Chọn một kết nối rồi bấm **Mở kết nối** để lấy lại cả nhóm thư viện. Hoặc mở rộng dòng, chọn một thư viện rồi bấm **Mở riêng thư viện này**. Nhóm thư viện được lưu sau mỗi lượt **So sánh** hoàn tất mà không báo vấn đề nào; mở riêng một thư viện không làm thay đổi nhóm đã lưu. Kiểm tra site, thư mục và hồ sơ, sau đó bấm **Kết nối**. Nếu mất quyền truy cập, giao diện hiện tên thư viện cần chọn lại. **Xóa khỏi lịch sử** không xoá tệp, báo cáo hay bản sao lưu. Nếu kết nối đó đang được ghim cho kiểm tra khi đăng nhập Windows, việc kiểm tra sẽ báo lỗi cho tới khi bạn kết nối và so sánh lại, rồi tắt và bật lại tuỳ chọn.
 
 Trong File Explorer, nhập **%LOCALAPPDATA%\SharePointDiff**. Các bản EXE dùng chung thư mục này theo tài khoản Windows.
 
@@ -75,33 +75,35 @@ Trong File Explorer, nhập **%LOCALAPPDATA%\SharePointDiff**. Các bản EXE d�
 | profiles.json | Mã hồ sơ, tên, Tenant ID, Client ID và hồ sơ mặc định cho CLI | Lịch sử vẫn mở được. Khôi phục tệp để giữ đúng mã hồ sơ, hoặc tạo hồ sơ rồi chọn lại. |
 | preferences.json | Ngôn ngữ, tùy chọn và kết nối đã ghim cho tác vụ nền | Chọn lại các tùy chọn và bật lại tác vụ nền khi cần. |
 
+Đổi tên hồ sơ không ảnh hưởng lịch sử. Đổi Tenant ID hoặc Client ID tạo mã hồ sơ mới: các dòng lịch sử cũ sẽ yêu cầu chọn lại hồ sơ, và kiểm tra khi đăng nhập Windows cần bật lại.
+
 Để chuyển máy, đóng ứng dụng ở hai máy (kể cả biểu tượng dưới khay), sao lưu các tệp hiện có ở máy đích rồi chép history.json và profiles.json vào thư mục trên. Mở EXE, chọn lại đường dẫn nếu thư mục đã chuyển chỗ và đăng nhập Microsoft trên máy mới. Để bắt đầu trống, chuyển cả hai tệp ra chỗ khác khi ứng dụng đã đóng. Nếu JSON hỏng, mở **Lịch sử → Tạo lại** ở tệp báo lỗi. Sau khi xác nhận, ứng dụng lưu bản .bak trước khi ghi tệp trống. Nếu lỗi do quyền truy cập, sửa quyền cho đường dẫn hiển thị rồi mở lại ứng dụng.
 
 Phiên đăng nhập Microsoft (token cache của MSAL) được lưu **mã hoá DPAPI theo tài khoản Windows hiện tại** trong `%LOCALAPPDATA%\SharePointDiff\msal\`, để lần sau và khi kiểm tra nền không phải đăng nhập lại. Tài khoản Windows khác không giải mã được; chương trình nào chạy dưới chính tài khoản Windows của bạn thì giải mã được. Mật khẩu không bao giờ được lưu. Bấm **Quên đăng nhập** để xoá phiên đã lưu của hồ sơ đang chọn. Token có quyền ghi không bao giờ được giữ trên đĩa.
 
-Có thể dùng [mẫu cấu hình đời cũ](samples/settings.example.json) để thử chức năng nhập hai hồ sơ. Với workspace mới, tạo hồ sơ trong **Lịch sử** hoặc bằng lệnh `profile add`. Thay các giá trị mẫu trước khi kết nối.
+Có thể dùng [mẫu cấu hình đời cũ](samples/settings.example.json) để thử chức năng nhập hai hồ sơ. Với workspace mới, tạo hồ sơ trong **Kết nối & thư mục** (bấm **Thêm**, xem mục 3) hoặc bằng lệnh `profile add`. Thay các giá trị mẫu trước khi kết nối.
 
 ### 4. So sánh
 
-Bấm **So sánh**. Ứng dụng cập nhật danh sách và thông tin SharePoint, rồi đối chiếu bằng QuickXorHash và SHA-256. Từ bản **1.2.0**, hash trên máy được dùng lại khi thông tin nhận dạng tệp còn khớp; tệp mới hoặc đã đổi được đọc để tính hash. Bước này **không tải nội dung tệp SharePoint**.
+Bấm **So sánh**. Ứng dụng cập nhật danh sách và thông tin SharePoint, rồi đối chiếu bằng dung lượng và QuickXorHash. SHA-256 của tệp trên máy được tính cùng lúc, dùng để kiểm tra bản sao lưu và tệp vừa ghi. Từ bản **1.2.0**, hash trên máy được dùng lại khi thông tin nhận dạng tệp còn khớp; tệp mới hoặc đã đổi được đọc để tính hash. Bước này **không tải nội dung tệp SharePoint**.
 
 Ứng dụng chỉ đọc các thư mục local ứng với thư viện đã chọn cùng các tệp rời ở gốc; thư mục khác ở gốc (ví dụ thư mục sao lưu riêng của bạn) không bị đọc hay băm. Bản cùng hash trong phạm vi đó được tái dùng. Tệp trong thư viện không chọn không bị cập nhật. Tệp tạm `*.spdiff-<guid>.tmp` còn sót sau một lần bị ngắt được báo lỗi `StaleInstallTemp`, không bị so sánh hay tự xoá.
 
-Nếu đăng nhập hết hạn giữa chừng, lượt So sánh dừng ngay thay vì băm toàn bộ thư mục rồi báo lỗi từng thư viện. Bộ lọc **Đã sửa ở local** hiện các tệp khác biệt mà bản local khác bản đã đồng bộ lần trước.
+Nếu phiên đăng nhập hết hạn giữa chừng, cửa sổ chính mở lại trang đăng nhập Microsoft trong trình duyệt. Nếu đăng nhập không thành công (hoặc để quá 5 phút), lượt So sánh dừng ngay thay vì băm toàn bộ thư mục rồi báo lỗi từng thư viện. Bộ lọc **Đã sửa trên máy** hiện các tệp khác biệt mà bản trên máy khác bản đã đồng bộ lần trước, hoặc chưa có bản ghi đồng bộ nào để đối chiếu.
 
 | Trạng thái | Ý nghĩa |
 |---|---|
 | Khớp hash | Cùng đường dẫn, dung lượng và QuickXorHash |
 | Thiếu ở máy | Chưa có tệp tại đường dẫn SharePoint tương ứng |
-| Khác dung lượng | Tệp cùng đường dẫn nhưng số byte khác nhau |
+| Khác dung lượng | SharePoint có hash; tệp cùng đường dẫn nhưng số byte khác nhau |
 | Khác hash | Dung lượng bằng nhau nhưng QuickXorHash khác |
-| Chỉ có ở local | Có đường dẫn local nhưng không có trong thư viện đã đọc thành công |
-| Chưa xác minh hash | Cùng dung lượng nhưng SharePoint không cung cấp hash |
+| Chỉ có trên máy | Có đường dẫn trên máy nhưng không có trong thư viện đã đọc thành công |
+| Chưa xác minh hash | Đã có tệp ở máy nhưng SharePoint không cung cấp hash, kể cả khi dung lượng khác nhau; ứng dụng không ghi đè tệp này |
 | Lỗi / xung đột | Không đọc được, metadata chưa đủ, tên không hợp lệ hoặc xung đột đường dẫn |
 
 QuickXorHash là hash đối chiếu của Microsoft, **không phải hash mật mã**. SHA-256 dùng để kiểm tra sao lưu và tệp vừa ghi. Hash không cho biết đoạn văn nào thay đổi; ứng dụng không mở Word/Excel/PDF để phân tích nội dung.
 
-Lọc tên/đường dẫn và trạng thái ở thanh công cụ. Chọn một hàng để xem metadata dễ đọc; mở **Hash & bản ghi gốc** để xem hash và JSON chi tiết. **Chọn đang hiển thị** chỉ thay đổi những hàng đang lọc và đủ điều kiện chọn.
+Lọc tên/đường dẫn và trạng thái ở thanh công cụ. Chọn một hàng để xem metadata dễ đọc; mở **Hash & bản ghi gốc** để xem hash và JSON chi tiết. **Chọn đang hiển thị** chỉ thay đổi những hàng đang lọc và đủ điều kiện chọn. Bấm tiêu đề cột để sắp xếp: hai cột dung lượng sắp theo số byte, cột Trạng thái theo mức cần chú ý (lỗi trước).
 
 ### 4.1. Giảm data và đọc/ghi từ bản 1.2.0
 
@@ -118,15 +120,17 @@ Hai ô đọc lại chỉ áp dụng cho lần **So sánh** kế tiếp và tự
 
 Trong ngăn **Thông tin tệp**, xem **Hash lấy từ đâu**, **Lần cuối đọc toàn bộ tệp để tính hash** và **Thông tin SharePoint được đọc lúc**. “Dùng hash đã lưu” không có nghĩa vừa đọc lại nội dung. Bộ nhớ hash dùng mã nhận dạng tệp, ổ đĩa, dung lượng và các thời điểm NTFS; thiếu thông tin hoặc có khác biệt thì tính lại. Đây là cách kiểm tra nhanh, không bảo đảm phát hiện ngay mọi dạng hỏng dữ liệu. Trước ghi đè và trước xoá bản sao lưu, ứng dụng vẫn kiểm tra nội dung thật.
 
-Kiểm tra khi máy rảnh dùng các khối 8 MiB, ưu tiên khối lâu chưa kiểm tra; ngân sách mỗi ngày là 2% dữ liệu đã lưu hash, tối đa 1 GiB. Thư mục nhỏ làm tròn lên tối thiểu một khối. Lần tính hash toàn tệp không bị đổi thành ngày mới chỉ vì đã kiểm tra một khối. **Dừng** cũng dừng lượt kiểm tra nền; tắt rồi bật lại tùy chọn để tiếp tục. Đóng ứng dụng thì không còn lượt kiểm tra này; không tạo thêm lịch Windows. `IdleVerification` trong cấu hình mặc định là `true`.
+Kiểm tra khi máy rảnh dùng các khối 8 MiB, ưu tiên khối lâu chưa kiểm tra; ngân sách mỗi ngày là 2% dữ liệu đã lưu hash, tối đa 1 GiB. Thư mục nhỏ làm tròn lên tối thiểu một khối. Lần tính hash toàn tệp không bị đổi thành ngày mới chỉ vì đã kiểm tra một khối. **Dừng** cũng dừng lượt kiểm tra nền; tắt rồi bật lại tùy chọn để tiếp tục. Lượt kiểm tra này chỉ áp dụng cho kết nối mở gần nhất trong lịch sử và chạy cả khi ứng dụng chỉ còn biểu tượng dưới khay; thoát hẳn ứng dụng (kể cả khay) thì dừng. Không tạo thêm lịch Windows. `IdleVerification` trong cấu hình mặc định là `true`.
 
 Ứng dụng dùng mốc thay đổi của cả tệp và mục thư viện, gắn với tài khoản/site đang dùng. **Không tự đọc đầy đủ lại theo ngày hoặc tuần.** Tên người dùng, tên tham chiếu hoặc taxonomy có thể đổi ở nơi khác mà không xuất hiện trong mốc thay đổi của thư viện; khi cần làm mới toàn bộ chữ hiển thị, dùng ô đọc lại SharePoint. Trước cài đặt mỗi tệp, metadata vẫn được đọc mới. Nếu mốc cũ không dùng được hoặc kết quả thiếu nhất quán, chỉ thử đọc đầy đủ lại một lần cho mỗi thư viện trong lượt quét, rồi báo lỗi nếu vẫn chưa đủ. Dịch vụ không hỗ trợ delta thì dùng cách đọc đầy đủ.
 
-Số liệu ở cuối cửa sổ và `last-scan-io.json` / `runs/<run>/io.json` là số byte ứng dụng yêu cầu đọc/ghi, không phải số byte SSD thực sự xử lý. `Network.JsonDecodedBytes` là JSON sau giải nén; không được coi là data mạng. Dự toán tải tài liệu không bao gồm đăng nhập, JSON kiểm kê, header HTTP hoặc lần thử lại. Bản báo cáo đầy đủ của mỗi lượt So sánh vẫn có chi phí ghi JSON/CSV; lượt kiểm tra nền không xuất cả bộ báo cáo này.
+Nút **⚙ Cài đặt** cạnh ô chọn ngôn ngữ mở **Kiểm tra thông số kỹ thuật…**: một cửa sổ chỉ đọc, dùng được cả khi đang So sánh hoặc Thực hiện. Cửa sổ hiện RAM của ứng dụng (cập nhật mỗi giây), số hash đã lưu/vừa tính, số liệu đọc/ghi và yêu cầu API của thao tác gần nhất và của thao tác đang chạy, dung lượng các tệp dữ liệu lớn trong `_SPDiff`, thư mục cấu hình/dữ liệu và quy tắc sao lưu. **Sao chép thông số** chép toàn bộ ra bộ nhớ tạm để gửi kèm khi báo lỗi; nội dung có đường dẫn thư mục trên máy. Cửa sổ không kết nối SharePoint và không thay đổi tệp nào.
+
+Số liệu đọc/ghi trong cửa sổ này và `last-scan-io.json` / `runs/<run>/io.json` là số byte ứng dụng yêu cầu đọc/ghi, không phải số byte SSD thực sự xử lý. `Network.JsonDecodedBytes` là JSON sau giải nén; không được coi là data mạng. Dự toán tải tài liệu không bao gồm đăng nhập, JSON kiểm kê, header HTTP hoặc lần thử lại. Bản báo cáo đầy đủ của mỗi lượt So sánh vẫn có chi phí ghi JSON/CSV; lượt kiểm tra nền không xuất cả bộ báo cáo này.
 
 ### 5. Tải tệp thiếu và ghi đè
 
-Các tệp thiếu được chọn sẵn. Bỏ chọn video hoặc tệp lớn nếu không muốn tải chúng. Cột **Tái dùng** báo có bản cùng dung lượng/hash trong local hoặc cache; bản nguồn được giữ nguyên.
+Các tệp thiếu được chọn sẵn. Bỏ chọn video hoặc tệp lớn nếu không muốn tải chúng. Cột **Dùng lại** hiện “Có bản sẵn” khi đã có bản cùng dung lượng/hash trong thư mục đang đối chiếu, trong bản sao lưu cũ hoặc trong cache; bản nguồn được giữ nguyên.
 
 | Chế độ | Kết quả khi bấm Thực hiện |
 |---|---|
@@ -134,15 +138,17 @@ Các tệp thiếu được chọn sẵn. Bỏ chọn video hoặc tệp lớn n
 | Chọn từng tệp | Bổ sung tệp thiếu đã chọn và thay các tệp khác biệt được tích chọn |
 | Ghi đè tất cả tệp khác biệt | Thay tất cả tệp khác dung lượng/hash trong phạm vi quét, kể cả hàng đang bị bộ lọc che đi; vẫn chỉ bổ sung các tệp thiếu đã chọn |
 
-**Chưa xác minh hash**, **chỉ local** và **lỗi** không tự đưa vào “ghi đè tất cả”. Nếu thiếu tệp và API không có hash, vẫn có thể tải tệp đó; báo cáo ghi rõ chưa đối chiếu được hash SharePoint.
+**Chưa xác minh hash**, **Chỉ có trên máy** và **Lỗi / xung đột** không tự đưa vào “ghi đè tất cả”. Nếu thiếu tệp và API không có hash, vẫn có thể tải tệp đó; báo cáo ghi rõ chưa đối chiếu được hash SharePoint.
 
 Trước khi bấm **Thực hiện**, xem số tệp tải mới, số tệp ghi đè, số bản tái dùng, MB mạng dự kiến và dung lượng sao lưu. Ước tính mạng là mức dự kiến; cache được kiểm tra lại với bản SharePoint hiện hành trước khi dùng.
 
+Chế độ ghi đè trở về **Không ghi đè** sau mỗi lượt So sánh và Thực hiện, nên hãy chọn chế độ sau khi so sánh. Ổ đĩa chứa thư mục cần trống tối đa khoảng hai lần tổng dung lượng các tệp sẽ tải mới hoặc thay, cộng với dung lượng sao lưu; nếu thiếu, ứng dụng dừng trước khi tải và báo lỗi thiếu dung lượng (`DiskFull`).
+
 Quy trình mỗi tệp:
 
-1. Kiểm tra lại bản SharePoint và metadata.
+1. Nếu cache chưa có bản đã xác minh, kiểm tra tệp trên SharePoint vẫn là bản đã so sánh (đường dẫn, dung lượng, ETag, hash).
 2. Dùng lại bản hợp lệ đã có hoặc tải vào vùng tạm; tối đa hai lượt tải đồng thời.
-3. Kiểm tra dung lượng/hash và xác nhận nguồn không đổi trong lúc lấy dữ liệu.
+3. Kiểm tra dung lượng/hash, rồi đọc lại metadata và xác nhận nguồn không đổi trong lúc lấy dữ liệu.
 4. Nếu ghi đè: xác nhận local chưa bị sửa sau lúc quét, sao lưu và kiểm tra SHA-256 của sao lưu.
 5. Kiểm tra local lần cuối, thay tệp nguyên tử trên Windows, kiểm tra SHA-256 sau ghi và lưu metadata gắn với đúng bản đã cài đặt.
 
@@ -150,13 +156,13 @@ Quy trình mỗi tệp:
 
 ### 6. Metadata, báo cáo và khôi phục
 
-Với thư mục local `D:\Mirror`, dữ liệu đi kèm mặc định nằm ở thư mục anh em `D:\Mirror_SPDiff\<site-id-hash>`. Không tạo các tệp báo cáo lẫn vào thư mục đang đối chiếu.
+Với thư mục local `D:\Mirror`, dữ liệu đi kèm mặc định nằm ở thư mục anh em `D:\Mirror_SPDiff\<site-hash>` (16 ký tự hex tính từ URL site). Không tạo các tệp báo cáo lẫn vào thư mục đang đối chiếu.
 
 ```text
-Mirror_SPDiff/<site-id-hash>/
+Mirror_SPDiff/<site-hash>/
   library-mappings.json         # ID thư viện -> tên thư mục local ổn định
   library-mapping-warnings.json # Dấu vết thư mục cũ đã tìm thấy cho các ánh xạ hiện tại
-  library-selection.json        # Thư viện đã thấy/đã chọn ở lần So sánh gần nhất cho workspace
+  library-selection.json        # Thư viện đã thấy/đã chọn ở lần So sánh cả nhóm gần nhất trong cửa sổ chính mà không báo vấn đề nào
   backup-sequence.json          # Bộ đếm thứ tự sao lưu
   remote-snapshot.json          # Metadata SharePoint ở lần quét
   installed-manifest.json       # Phiên bản 2; cập nhật từ nhật ký hoàn tất
@@ -164,6 +170,8 @@ Mirror_SPDiff/<site-id-hash>/
   schemas/                      # Sơ đồ cột bất biến theo SHA-256; giữ cùng metadata
   local-hash-cache.json          # Hash đã lưu và SHA-256 của từng khối kiểm tra sâu
   remote-state/                 # Cây theo ID và các con trỏ delta nhỏ
+  remote-selection.json         # Tài khoản và nhóm thư viện của lần đọc SharePoint gần nhất
+  commit-sequence.json          # Bộ đếm thứ tự nhật ký hoàn tất
   last-scan-io.json, last-idle-check.json
   cache/                        # Bản tải hợp lệ và tệp .partial để chạy tiếp
   runs/<ngày-giờ-id>/
@@ -173,11 +181,14 @@ Mirror_SPDiff/<site-id-hash>/
     backup-meta/<id>.json        # Hash, nguồn gốc và số thứ tự của từng bản sao lưu
     prune-plan.json, pruned.json # Những gì quy tắc xoay vòng sắp xoá / đã xoá
     intents/, committed/        # Dấu vết bền trước/sau thao tác ghi
+    journal-range.json          # Khoảng số thứ tự nhật ký của lượt này
     replaced/                   # Bản bị thay thật sự, giữ khi có lỗi/xung đột
     recovery-reviewed.json      # Kiểm tra lần cập nhật bị gián đoạn; không tự phục hồi đè tệp
     io.json                     # Số đo đọc/ghi và yêu cầu mạng của lượt cập nhật
     results.json, results.csv
-    remote-metadata.csv, summary.txt
+    remote-metadata.csv
+    summary.txt                 # Chỉ khi chạy từ cửa sổ chính hoặc agent khay
+    cli-skipped.json            # Mục trong danh sách đã lưu bị CLI bỏ qua, cần duyệt lại
     errors/                     # Lỗi cụ thể theo tệp
 ```
 
@@ -189,16 +200,18 @@ Các tệp trong `runs/` xuất hiện tuỳ loại tác vụ: quét tạo bộ 
 2. Trong tệp ánh xạ ở workspace của site đó, đặt giá trị của đúng ID thành tên thư mục đã xác nhận. Mỗi giá trị là một tên thư mục ngay dưới thư mục gốc, chẳng hạn `"Documents"`. Mỗi thư mục chỉ thuộc về một ID. Có thể chạy lệnh `libraries` để đối chiếu tên, ID và thư mục sau khi sửa.
 3. Kết nối lại, chạy **So sánh** và kiểm tra đường dẫn đích trước khi áp dụng thay đổi. Nếu không còn dấu vết, hãy đối chiếu với bản sao lưu hoặc kiểm tra trực tiếp trên SharePoint trước khi quyết định.
 
-**Bản kiểm kê từ xa.** Nếu lỗi ghi hoặc hủy quét làm trạng thái delta mới hơn `remote-snapshot.json`, lần quét thường tiếp theo sẽ cập nhật tệp từ dữ liệu delta. Bản kiểm kê của lượt quét chưa đầy đủ vẫn lưu lỗi đã gặp. Lần quét đầy đủ thành công sẽ thay thế bản đó, kể cả khi delta trả về danh sách thay đổi trống.
+Cảnh báo thư mục cũ có thể vẫn hiện lại ở các lần kết nối sau, kể cả khi ánh xạ đã đúng, vì dấu vết cũ còn trong workspace. Khi đã xác nhận đúng ID và thư mục, có thể bỏ qua cảnh báo đó.
 
-Quy tắc dọn (chỉ chạy cuối một lượt Thực hiện/Đồng bộ hoàn tất, không bị huỷ hay dừng):
+**Bản kiểm kê từ xa.** Nếu lỗi ghi hoặc hủy quét làm trạng thái delta mới hơn `remote-snapshot.json`, lần quét thường tiếp theo sẽ cập nhật tệp từ dữ liệu delta. Bản kiểm kê của lượt quét chưa đầy đủ vẫn lưu lỗi đã gặp. Lần quét thành công tiếp theo (không cần bật đọc lại toàn bộ) sẽ thay thế bản đó, kể cả khi delta trả về danh sách thay đổi trống.
+
+Quy tắc dọn (chỉ chạy cuối một lượt Thực hiện/Đồng bộ hoàn tất, không bị huỷ hay dừng, và dựa trên một lượt So sánh đầy đủ; không chạy sau **So sánh lại tệp này**, ở lượt Thực hiện tiếp theo trong cửa sổ chính khi chưa So sánh lại, hoặc lệnh CLI giới hạn bằng `--file`/`--files-from` mà không có `--full-remote`):
 
 - **Sao lưu là phiên bản SharePoint cũ** (bản local trước khi thay đúng bằng bản đã đồng bộ và xác minh trước đó): mỗi tệp giữ **3 phiên bản khác nhau mới nhất**, bản cũ hơn và bản trùng bị xoá vĩnh viễn. Phiên bản đó vẫn có thể lấy lại từ version history của SharePoint khi còn tồn tại. Việc so khớp dựa trên QuickXorHash (không phải hash mật mã).
-- **Sao lưu chứa chỉnh sửa local, không rõ nguồn gốc, hoặc không có hash SharePoint được giữ vĩnh viễn.** Sao lưu của lượt chưa hoàn tất hoặc lượt thay bị ngắt cũng được giữ.
+- **Sao lưu chứa chỉnh sửa local, không rõ nguồn gốc, hoặc không có hash SharePoint được giữ vĩnh viễn.** Sao lưu của lượt bị ngắt đột ngột (chưa kịp ghi `results.json`) hoặc của tệp bị ngắt giữa lúc thay cũng được giữ. Với lượt bạn tự bấm **Dừng**, bản sao lưu là phiên bản SharePoint cũ vẫn theo quy tắc 3 phiên bản ở các lượt sau.
 - Trước khi xoá, `prune-plan.json` ghi đầy đủ dấu vết (đường dẫn, hash, ItemId, ETag, WebUrl, ngày sửa); mỗi bản được băm lại và chỉ bị xoá khi khớp đúng bản ghi. `pruned.json` ghi kết quả.
-- **Cache:** giữ bản của các phiên bản đang cài (khôi phục được khi không có mạng nếu lỡ xoá tệp local); xoá bản của phiên bản đã bị thay, chỉ với thư viện được đọc đầy đủ ở lần quét đó. Tệp `.invalid_*` và tệp lạ không bị đụng tới.
+- **Cache:** giữ bản của các phiên bản đang cài và các phiên bản thấy trên SharePoint ở lần quét đó. Nếu lỡ xoá tệp local mà SharePoint vẫn là phiên bản ấy, So sánh rồi Thực hiện sẽ dùng lại bản này mà không tải lại nội dung, nhưng vẫn cần mạng để kiểm tra SharePoint. Khi không có mạng, chỉ có thể tự chép tay tệp `cache/<id>.bin` có SHA-256 (trong `<id>.bin.verified.json`) trùng với `installed-manifest.json`. Bản của phiên bản đã bị thay bị xoá, chỉ với thư viện được đọc đầy đủ ở lần quét đó; tệp `.partial` mất thông tin tải tiếp cũng bị xoá. Tệp `.invalid_*` và tệp lạ không bị đụng tới.
 
-Từ 1.2.0, sơ đồ cột được tham chiếu qua `SchemaRef` đến `schemas/<sha256>.json`, không lặp trong từng tệp. Khi chuyển máy hoặc sao lưu thông tin, giữ toàn bộ thư mục `_SPDiff`, đặc biệt `schemas/`, nhật ký và bản sao lưu; không chép riêng manifest rồi xoá các sơ đồ. Dữ liệu v1.1.1 vẫn đọc được. Manifest ghi theo đợt 50 tệp hoặc 5 giây có thay đổi; bản ghi hoàn tất từng tệp luôn được ghi bền trước. Khi mở lại, ứng dụng nhập các bản ghi chưa gộp từ mọi lượt chạy liên quan.
+Từ 1.2.0, sơ đồ cột được tham chiếu qua `SchemaRef` đến `schemas/<sha256>.json`, không lặp trong từng tệp. Khi chuyển máy hoặc sao lưu thông tin, giữ toàn bộ thư mục `_SPDiff`, đặc biệt `schemas/`, nhật ký và bản sao lưu; không chép riêng manifest rồi xoá các sơ đồ. Dữ liệu v1.1.1 vẫn đọc được. Bản ghi hoàn tất của từng tệp luôn được ghi bền ngay. Từ 1.5.0, manifest tổng hợp chỉ được ghi lại tối đa mỗi phút (hoặc sau 2.000 tệp) và khi kết thúc, nên một lượt đồng bộ lớn không còn liên tục ghi lại tệp hàng trăm MB. Các tệp dữ liệu lớn (`installed-manifest.json`, `remote-snapshot.json`, `remote-state/`, `local-hash-cache.json`, `committed/`, `intents/`) được ghi dạng JSON gọn, không thụt lề; bản 1.4.x vẫn đọc được. Khi mở lại, ứng dụng nhập các bản ghi chưa gộp từ mọi lượt chạy liên quan.
 
 JSON giữ kiểu dữ liệu và các giá trị gốc; CSV metadata có tên nội bộ, tên hiển thị, loại, giá trị gốc và giá trị hiển thị của cột. Bao gồm lookup/người dùng, taxonomy và đa giá trị mà tài khoản đọc được. Cột lỗi hoặc thiếu không bị âm thầm bỏ qua.
 
@@ -214,7 +227,8 @@ Nếu giữ một bản local khác biệt, metadata SharePoint mới chỉ là 
 - Hết thời gian chờ được báo là lỗi (`RequestTimeout`), không phải huỷ.
 - Khi bị giới hạn truy cập, ứng dụng chờ theo `Retry-After`. Không tạo thêm lượt tải cho tệp chưa chọn chỉ để kiểm tra hash.
 - Mở **Chi tiết kỹ thuật & nguyên nhân** và **Sao chép lỗi** để lấy thao tác, tệp/tài nguyên, nguyên nhân, mã HTTP/request ID khi có, đường dẫn log và stack trace.
-- Lỗi vận hành dự kiến như tệp bị khoá, hết dung lượng hoặc mất quyền được ghi theo từng tệp. Bản gốc chưa được phép thay vẫn được giữ; nếu đã có sao lưu thì đường dẫn sao lưu được ghi trong báo cáo.
+- Phần lớn lỗi vận hành dự kiến, như tệp bị khoá hoặc mất quyền, được ghi theo từng tệp. Bản gốc chưa được phép thay vẫn được giữ; nếu đã có sao lưu thì đường dẫn sao lưu được ghi trong báo cáo.
+- Dung lượng đĩa được kiểm tra trước khi bắt đầu. Nếu thiếu chỗ, cả lượt bị từ chối với lỗi `DiskFull` và chưa tệp nào bị thay. Các lỗi `SignInRequired`, `RetryLater`, `ManifestWriteFailed` và `MetadataStoreCorrupt` dừng cả lượt: các tệp đã xong được giữ và, nếu báo cáo ghi được, tệp chưa xử lý có trạng thái `Cancelled`.
 - **Lỗi lập trình ngoài dự kiến không bị nuốt để chạy tiếp**: ứng dụng dừng tác vụ, ghi log, hiện lỗi chi tiết, rồi thoát với mã `1` sau khi đóng hộp lỗi. Log UI nằm tại `%LOCALAPPDATA%\SharePointDiff\logs`.
 
 | Lỗi | Cách xử lý |
@@ -235,7 +249,26 @@ Nếu giữ một bản local khác biệt, metadata SharePoint mới chỉ là 
 | RequestTimeout / ServiceUnavailable | Mạng chậm hoặc SharePoint bận; thử lại sau |
 | DownloadStalled / DownloadInterrupted | Mạng treo hoặc đứt khi tải; phần đã tải được giữ, chạy lại để tải tiếp |
 | StaleInstallTemp | Tệp tạm còn sót sau lần bị ngắt; kiểm tra rồi tự xoá |
-| AgentNotReady / NoLibrariesSelected | Bấm So sánh một lần cho site và thư mục này, với ít nhất một thư viện được chọn |
+| DiskFull | Ổ đĩa không đủ chỗ cho bản tạm, tệp cài đặt và sao lưu. Chưa tệp nào bị thay; giải phóng chỗ hoặc chọn ít tệp hơn |
+| RetryLater | SharePoint yêu cầu chờ lâu hơn mức ứng dụng cho phép (15 phút trong cửa sổ chính); thử lại vào thời điểm ghi trong chi tiết lỗi |
+| AuthNetworkFailed | Không tới được máy chủ đăng nhập Microsoft; kiểm tra mạng rồi thử lại |
+| TokenCacheUnavailable | Không đọc/ghi được phiên đăng nhập đã lưu; đăng nhập lại, nếu vẫn lỗi bấm **Quên đăng nhập** rồi thử lại |
+| SignInAccountChanged | Graph và SharePoint dùng hai tài khoản khác nhau; đăng nhập cả hai bằng cùng một tài khoản |
+| InvalidSite / InvalidRoot / InvalidProfile | Kiểm tra URL site, thư mục local và hồ sơ đăng nhập (mục 2 và 3) |
+| ReadLibraryFailed / IncompleteInventory / CountChanged / UnscannedLibrary | Thư viện chưa được đọc đủ hoặc thay đổi trong lúc quét. So sánh lại; nếu vẫn lỗi, tích **Đọc lại toàn bộ danh sách và thông tin SharePoint** |
+| LocalReadFailed / LinkBlocked | Không đọc được tệp/thư mục trên máy, hoặc gặp symbolic link/junction; ứng dụng không đi theo liên kết |
+| RemoteMissing | Tệp không còn trên SharePoint hoặc tài khoản không còn thấy; so sánh lại |
+| InterruptedCommit | Lần cập nhật trước bị ngắt. Xem `recovery-reviewed.json` trong lượt chạy đó, đối chiếu tệp hiện có với `backups/` và `replaced/` |
+| CommitPathConflict | Chương trình khác đổi tệp đích đúng lúc thay. Xem bản được giữ trong `replaced/` và bản sao lưu trước khi khôi phục |
+| ManifestWriteFailed / MetadataStoreCorrupt | Không ghi/đọc được dữ liệu trong `_SPDiff`. Kiểm tra quyền ghi và dung lượng; giữ nguyên thư mục và xem tệp được nêu trong chi tiết lỗi |
+| HashCacheInvalid | Hash đã lưu không dùng được (cũng gặp sau khi đổi đường dẫn thư mục); ứng dụng tự đọc lại tệp để tính hash |
+| HashCacheMismatch | Kiểm tra khi máy rảnh thấy nội dung không khớp hash đã lưu; so sánh lại trước khi cập nhật |
+| SettingsRead / SettingsWrite / SettingsBusy | Không đọc/ghi được cấu hình trong `%LOCALAPPDATA%\SharePointDiff`; xem phần Lịch sử, hồ sơ và chuyển máy |
+| AgentNotReady | Danh sách thư viện đã lưu cho site và thư mục bị thiếu hoặc hỏng. Bấm **So sánh** trong cửa sổ chính để lưu lại; với CLI, truyền `--library` |
+| BackgroundCheckOff | Kiểm tra khi đăng nhập Windows đang tắt nhưng biểu tượng khay vẫn chạy. So sánh xong không có vấn đề rồi bật lại tuỳ chọn, hoặc chọn **Thoát** trong menu khay |
+| PinnedTargetChanged | Kết nối hoặc nhóm thư viện đã ghim đổi sau lần kiểm tra; chưa tệp nào được tải. Bấm **Thử lại** trên thẻ |
+| PinnedHistoryMissing / PinnedProfileMissing / PinnedLibraryMissing | Kết nối, hồ sơ hoặc thư viện đã ghim không còn. Kết nối lại, chọn lại hồ sơ/thư viện, tắt tuỳ chọn, So sánh rồi bật lại |
+| NoLibrariesSelected | Không có thư viện nào để đối chiếu. Chọn ít nhất một thư viện; với CLI, chạy `libraries` rồi truyền `--library` |
 
 Phạm vi v1: SharePoint Online thương mại và bản tệp hiện hành. Không đồng bộ ngược, không tải lịch sử phiên bản/quyền/chú thích, không diễn giải nội dung tài liệu. Trước khi dùng “ghi đè tất cả” trên một thư mục mới, thử quy trình trên thư mục thử riêng.
 
@@ -243,26 +276,26 @@ Phạm vi v1: SharePoint Online thương mại và bản tệp hiện hành. Kh�
 
 Tuỳ chọn **Kiểm tra thay đổi khi đăng nhập Windows** trong phần Kết nối giúp có sẵn bản local khi M365 online chậm. Mỗi lần đăng nhập Windows, biểu tượng SharePoint Diff ở khay hệ thống sẽ kiểm tra nền rồi **hỏi trước khi ghi bất cứ thứ gì** vào thư mục.
 
-- **Điều kiện bật:** đã bấm So sánh ít nhất một lần cho đúng site và thư mục đang chọn; dùng app Entra chỉ đọc; không đặt `SPDIFF_SETTINGS_PATH`; không chạy ở chế độ demo. Tuỳ chọn có hiệu lực từ lần đăng nhập Windows sau.
+- **Điều kiện bật:** đã kết nối và vừa So sánh xong, **không báo vấn đề nào**, cho đúng site, thư mục và nhóm thư viện đang chọn (mở lại ứng dụng hoặc đổi thư viện thì phải So sánh lại); dùng app Entra chỉ đọc; không đặt `SPDIFF_SETTINGS_PATH`; không chạy ở chế độ demo. Tuỳ chọn có hiệu lực từ lần đăng nhập Windows sau.
 - **Cách chạy:**
   1. Ứng dụng tự đăng ký mục `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`"<exe>" --agent`); không cần quyền admin, không dùng Windows Service.
   2. Sau khoảng 60 giây, agent chờ mạng (tối đa 15 phút) và lấy token đã lưu.
   3. Agent quét **chỉ các thư viện đã ghim khi bật kiểm tra nền**, ưu tiên thấp. Để đổi site hoặc nhóm thư viện đã ghim, tắt tùy chọn, so sánh nhóm mới rồi bật lại.
-  4. Lỗi tạm thời được thử lại trong 60 phút. Agent không kiểm tra lại khi mở khoá hay thức dậy từ Sleep; dùng **Kiểm tra ngay** trong menu khay.
+  4. Lỗi tạm thời được thử lại tối đa 5 lần (chờ lần lượt 1, 2, 5, 10 và 15 phút) trong giới hạn 60 phút. Agent không kiểm tra lại khi mở khoá hay thức dậy từ Sleep; dùng **Kiểm tra ngay** trong menu khay.
 - **Thẻ thông báo** (góc dưới phải) hiện:
   - số tệp mới và tệp cập nhật kèm dung lượng;
   - **các tệp khác bản đồng bộ lần trước**: sửa ở cả hai phía, chỉ sửa ở máy này, hoặc chưa từng đồng bộ. Có tên tối đa 5 tệp;
   - mục cần xem, thư viện mới hoặc lỗi, ước tính tải và sao lưu.
 
-  Nút **Đồng bộ** tải mọi tệp thiếu và **thay mọi tệp khác biệt, kể cả tệp bạn đã sửa ở local**, luôn sao lưu và kiểm tra trước. **Chi tiết** mở cửa sổ chính ở chế độ Không ghi đè để bạn tự chọn. **Để sau** không làm gì. Nếu không có thay đổi, chỉ tooltip cập nhật.
-- **Đăng nhập:** khi phiên đã lưu hết hạn, biểu tượng chuyển màu cam và thẻ "Cần đăng nhập" hiện ra. Trình duyệt **chỉ mở khi bạn bấm** Đăng nhập.
+  Nút **Đồng bộ** tải mọi tệp thiếu và **thay mọi tệp khác biệt, kể cả tệp bạn đã sửa ở local**, luôn sao lưu và kiểm tra trước. **Chi tiết** mở cửa sổ chính ở chế độ Không ghi đè để bạn tự chọn. **Để sau** không làm gì. Nếu không có thay đổi, chỉ tooltip cập nhật; riêng khi lần quét có vấn đề (chẳng hạn thư viện không đọc được), agent hiện thẻ báo lỗi, và khi phát hiện thư mục cũ của thư viện (mục 6), agent hiện thông báo Windows. Nếu có thay đổi, cảnh báo thư mục cũ nằm ngay trên thẻ.
+- **Đăng nhập:** khi phiên đã lưu hết hạn, biểu tượng chuyển màu cam và thẻ "Cần đăng nhập Microsoft" hiện ra. Trình duyệt **chỉ mở khi bạn bấm**: nút Đăng nhập trên thẻ, biểu tượng ở khay, mục Đăng nhập… trong menu khay hoặc thông báo của Windows.
 - **Nên làm:**
   - Ghim biểu tượng (Settings > Personalization > Taskbar > Other system tray icons).
-  - Đặt `SharePointDiff.exe` ở thư mục cố định như `%LOCALAPPDATA%\Programs\SharePointDiff`. Sau khi chuyển thư mục, mở bản mới và bấm **Dùng bản này**.
+  - Đặt `SharePointDiff.exe` ở thư mục cố định như `%LOCALAPPDATA%\Programs\SharePointDiff`. Sau khi chuyển thư mục, chọn **Thoát** trong menu khay của bản cũ, mở bản mới, bấm **Kết nối** và **So sánh**; khi So sánh xong không báo vấn đề nào, bấm **Dùng bản này**.
   - Thoát agent trước khi publish lại, và gỡ các bản v1.0 (chúng không lấy khoá thư mục).
   - Nếu tải ZIP từ Internet, chọn Unblock trước khi giải nén.
-- **Tắt:** bỏ chọn tuỳ chọn (luôn bỏ chọn được, kể cả khi điều kiện bật không còn đúng; mục Run bị gỡ), hoặc chọn Thoát trong menu khay. Nếu tắt trong Task Manager, cửa sổ chính sẽ báo đang bị tắt.
-- **Kiểm tra ngay** dừng lượt kiểm tra khi đăng nhập đang chờ mạng hoặc chờ thử lại, rồi kiểm tra ngay. So sánh hoặc Thực hiện trong cửa sổ chính sẽ huỷ thẻ thông báo cũ của agent. Một lượt Đồng bộ bị dừng hoặc còn lỗi được báo "Đồng bộ chưa xong", không báo "Đã khớp".
+- **Tắt:** bỏ chọn tuỳ chọn (luôn bỏ chọn được, kể cả khi điều kiện bật không còn đúng; mục Run bị gỡ). **Thoát** trong menu khay chỉ dừng agent của phiên Windows này; lần đăng nhập Windows sau agent vẫn chạy lại. Nếu tắt trong Task Manager, cửa sổ chính sẽ báo đang bị tắt.
+- **Kiểm tra ngay** dừng lượt kiểm tra khi đăng nhập đang chờ mạng hoặc chờ thử lại, rồi kiểm tra ngay. So sánh hoặc Thực hiện trong cửa sổ chính sẽ huỷ thẻ thông báo cũ của agent. Khi một lượt Đồng bộ bị dừng hoặc còn lỗi, tooltip của biểu tượng ghi "Đồng bộ chưa xong" (hoặc yêu cầu đăng nhập nếu phiên hết hạn), không ghi "Đã khớp". Nếu lượt đó dừng vì phiên đăng nhập hết hạn, thông báo Windows có tiêu đề "Cần đăng nhập Microsoft"; trong các trường hợp khác, tiêu đề vẫn là "SharePoint Diff đã đồng bộ xong", nên hãy đọc nội dung thông báo để biết lượt đó đã dừng hay có bao nhiêu lỗi.
 
 ### 9. Dùng dòng lệnh
 
@@ -284,7 +317,8 @@ $root = 'D:\Mirrors\Engineering'
 .\SharePointDiff.exe apply --site $site --root $root --overwrite ask
 ~~~
 
-- Có thể bỏ qua site, thư mục gốc hoặc hồ sơ nếu đã lưu cấu hình dùng chung. Các giá trị truyền trực tiếp chỉ có hiệu lực cho lệnh hiện tại. Có thể dùng cặp --tenant và --client-id thay cho --profile.
+- Có thể bỏ qua --site, --root hoặc --profile. Site và thư mục khi đó lấy từ kết nối mới nhất trong history.json, còn hồ sơ lấy từ hồ sơ mặc định (đặt bằng profile use hoặc khi bấm **Lưu hồ sơ** trong ứng dụng). **Nên truyền --site và --root cùng nhau:** nếu chỉ truyền một, giá trị còn lại lấy từ kết nối mới nhất, kể cả khi kết nối đó thuộc site khác. Thư mục gốc phải tồn tại sẵn.
+- Khi dùng hồ sơ đã lưu, lệnh libraries, compare và apply không kèm --plan ghi site và thư mục vừa dùng thành kết nối mới nhất. Lệnh compare hoàn tất không báo vấn đề nào và không giới hạn tệp còn lưu cả phạm vi thư viện, gồm phạm vi chọn bằng --library. Có thể dùng cặp --tenant và --client-id thay cho --profile; khi đó lệnh không ghi lịch sử.
 - Lặp --library với ID lấy từ lệnh libraries để chọn thư viện. Mặc định dùng phạm vi đã lưu cho site/thư mục đó hoặc các thư viện tài liệu không ẩn nếu chưa có lựa chọn.
 - Lặp --file hoặc dùng --files-from với tệp UTF-8, mỗi dòng một đường dẫn tương đối có tên thư mục thư viện, ví dụ Docs/Ho so ban giao.pdf. Phạm vi tệp áp dụng cả khi ghi đè tất cả. CLI chỉ kiểm tra các đường dẫn đã chỉ định. Thêm --full-remote nếu cần kiểm kê đầy đủ các thư viện đã chọn.
 - keep là mặc định và chỉ thêm tệp thiếu. ask hỏi từng tệp khác biệt. selected ghi đè các tệp chỉ định bằng --file hoặc --files-from. all ghi đè mọi khác biệt đủ điều kiện trong phạm vi đã chọn. Tệp chỉ có trên máy được giữ nguyên và mọi bản ghi đè đều được sao lưu trước.
@@ -298,7 +332,7 @@ $plan = 'D:\Plans\engineering.json'
 .\SharePointDiff.exe apply --plan $plan
 ~~~
 
-Khi dùng --non-interactive hoặc chuyển hướng đầu vào/đầu ra, CLI không hỏi và không mở trình duyệt. Dùng hồ sơ có phiên hợp lệ. Hồ sơ FullControl chỉ giữ phiên trong tiến trình đang chạy. Có thể dùng apply không kèm --plan để so sánh và cập nhật cùng lần đăng nhập.
+Khi dùng --non-interactive hoặc chuyển hướng đầu vào/đầu ra, CLI không hỏi và không mở trình duyệt. --overwrite ask khi đó bị từ chối với mã 2; hãy dùng keep, selected (kèm --file hoặc --files-from) hoặc all. Dùng hồ sơ có phiên hợp lệ. Hồ sơ FullControl chỉ giữ phiên trong tiến trình đang chạy. Có thể dùng apply không kèm --plan để so sánh và cập nhật cùng lần đăng nhập.
 
 ~~~powershell
 $diff = .\SharePointDiff.exe compare --site $site --root $root --non-interactive --format json --exit-code | ConvertFrom-Json
@@ -307,7 +341,7 @@ $diff.data.counts
 $diff.reportDirectory
 ~~~
 
-JSON gồm một kết quả trên stdout, có schemaVersion, exitCode, data, error và reportDirectory. Tiến độ xuất ở stderr. Đọc mã thoát bằng %ERRORLEVEL% trong CMD hoặc $LASTEXITCODE trong PowerShell. Ctrl+C dừng tác vụ và để lõi hoàn tất xác minh, ghi nhật ký cho tệp vừa thay.
+JSON gồm một kết quả trên stdout, có schemaVersion, command, exitCode, data, message, reportDirectory, error và permissions. Hãy kiểm tra exitCode trước: error là null khi lệnh chạy xong nhưng còn mục cần xem (mã 4), hoặc khi apply đã bắt đầu rồi bị hủy hay phải dừng (lý do dừng nằm ở data.stopReason). Các mục cần xem nằm trong data.issues và data.entries với compare, hoặc data.scan.issues, data.scan.entries, data.skipped và data.transfers với apply. Tiến độ xuất ở stderr. Đọc mã thoát bằng %ERRORLEVEL% trong CMD hoặc $LASTEXITCODE trong PowerShell. Ctrl+C dừng tác vụ và để lõi hoàn tất xác minh, ghi nhật ký cho tệp vừa thay.
 
 | Mã thoát | Ý nghĩa |
 |---|---|
@@ -316,8 +350,8 @@ JSON gồm một kết quả trên stdout, có schemaVersion, exitCode, data, er
 | 2 | Sai tham số, cấu hình hoặc danh sách đã lưu. |
 | 3 | Cần đăng nhập hoặc thiếu quyền. |
 | 4 | Có mục lỗi, chưa xác minh hoặc cần duyệt lại. |
-| 5 | Không thể chạy tác vụ, chẳng hạn do khóa thư mục, hết chỗ hoặc dịch vụ tạm thời. |
-| 10 | compare --exit-code hoàn tất và phát hiện khác biệt. Nếu có lỗi hoặc mục chưa xác minh thì trả 4. |
+| 5 | Không thể chạy hoặc phải dừng tác vụ, chẳng hạn do khóa thư mục, hết chỗ hoặc dịch vụ tạm thời. |
+| 10 | compare --exit-code hoàn tất và có mục không khớp: tệp thiếu, tệp khác biệt hoặc tệp chỉ có trên máy. Nếu có lỗi hoặc mục chưa xác minh thì trả 4. |
 | 130 | Đã hủy. Xem báo cáo để biết tệp nào đã hoàn tất. |
 
 ## English guide
@@ -326,7 +360,7 @@ JSON gồm một kết quả trên stdout, có schemaVersion, exitCode, data, er
 
 Windows x64. The EXE includes the .NET 10 Desktop Runtime. Download the ZIP or standalone EXE from [GitHub Releases](https://github.com/qwerty78456/SharePointDiff/releases). If you downloaded the ZIP, extract it and open `SharePointDiff.exe`. To verify the download in PowerShell, run `Get-FileHash -Algorithm SHA256 -LiteralPath .\SharePointDiff.exe` and compare it with `SHA256SUMS.txt`. Use the ZIP filename to verify the archive. Source builds place the EXE in `publish\win-x64`. The language selector switches between Vietnamese and English and remembers the choice.
 
-`SHA256SUMS.txt` contains the ZIP checksum. Optionally verify it with `Get-FileHash -Algorithm SHA256 <ZIP-path>`; this is not required to run the app.
+`SHA256SUMS.txt` lists the SHA-256 of both the ZIP and `SharePointDiff.exe` (the standalone EXE and the one inside the ZIP are the same file). This check is optional and not required to run the app.
 
 ### Connect
 
@@ -334,35 +368,37 @@ Windows x64. The EXE includes the .NET 10 Desktop Runtime. Download the ZIP or s
 2. Choose an existing local folder; drive roots, symlinks and junctions are not accepted as a mirror root.
 3. Select or save a profile with its tenant ID/domain and Entra application/client ID.
 4. The registered public desktop application needs `http://localhost` redirect, delegated Graph `Sites.Read.All` and SharePoint `AllSites.Read`, with consent according to your organization. No client secret is used.
-5. Click **Connect**, complete Microsoft browser sign-in/MFA, then select document libraries.
+5. Click **Connect**, complete Microsoft browser sign-in/MFA, then select document libraries. If the connection has a saved library group, only that group is ticked, so tick new libraries yourself; otherwise all visible document libraries are ticked.
 
 ### History, profiles and moving to another PC
 
-Open **History** beside the site address. Choose **Open connection** to restore a group or expand a connection and choose **Open this library only**. Click **Connect** when ready. Library IDs survive renames. If a selected library is unavailable, review the selection before comparing. Removing a history entry affects only the list.
+Open **History** beside the site address. Choose **Open connection** to restore a group or expand a connection and choose **Open this library only**. The library group is saved after each Compare that finishes without reporting any issue; opening a single library does not change the saved group. Click **Connect** when ready. Library IDs survive renames. If a selected library is unavailable, review the selection before comparing. Removing a history entry never deletes files, reports or backups. If that connection is pinned for the Windows sign-in check, the check reports an error until you connect and compare again, then turn the option off and back on.
 
-Open **%LOCALAPPDATA%\SharePointDiff** in Explorer. All copies of the EXE under this Windows account share these files. **history.json** stores connections and library selections. **profiles.json** stores profile IDs, names, tenant/client IDs and the CLI default. **preferences.json** stores language and the pinned background check. A missing history starts with a blank site and folder. A missing profile file leaves history available and prompts for a profile. With both missing, the desktop opens empty and CLI help works.
+Open **%LOCALAPPDATA%\SharePointDiff** in Explorer. All copies of the EXE under this Windows account share these files. **history.json** stores connections and library selections. **profiles.json** stores profile IDs, names, tenant/client IDs and the CLI default. **preferences.json** stores language and the pinned background check. A missing history starts with a blank site and folder. A missing profile file leaves history available and prompts for a profile. With both missing, the desktop opens empty and CLI help works. Renaming a profile does not affect the history. Changing its Tenant ID or Client ID creates a new profile ID: older history entries ask for a profile again, and the Windows sign-in check must be turned on again.
 
-To move PCs, close the application and tray process, back up existing files on the destination, then copy history.json and profiles.json into the new account's configuration folder. Choose the current mirror path and sign in on the new PC. For a damaged JSON file, **History → Recreate** saves a .bak copy first. For access errors, check the displayed path and permissions. To migrate from 1.3.2, use **History → Import old settings**, select settings.json or cauhinh.json, review the preview, then confirm. The importer can recover the last connection and its library selection. Repeating the import preserves existing entries.
+To move PCs, close the application and tray process, back up existing files on the destination, then copy history.json and profiles.json into the new account's configuration folder. Choose the current mirror path and sign in on the new PC. For a damaged JSON file, **History → Recreate** saves a .bak copy first. For access errors, check the displayed path and permissions. To migrate from 1.3.2, use **History → Import old settings**, select settings.json or cauhinh.json, review the preview, then confirm. The importer can recover the last connection and its library selection. Repeating the import preserves existing entries. Language, options and the Windows sign-in check are not imported: set them again, then run Compare once and re-enable the check if you use it.
 
 The Microsoft sign-in (MSAL token cache) is saved **encrypted with DPAPI for the current Windows user** in `%LOCALAPPDATA%\SharePointDiff\msal\`, so later runs and the background check need no new sign-in; other Windows accounts cannot decrypt it, programs running as your own account can. **Forget sign-in** removes it. Use a dedicated **read-only** Entra app. A sign-in is saved only when **every** scope in the token is a known read-only scope (such as `Sites.Read.All`, `AllSites.Read`, `User.Read`). Anything else means the sign-in is never kept on disk, checking at Windows sign-in is unavailable and the app shows `WriteScopedApp`. Examples are write scopes (a PnP app with `AllSites.FullControl`) and per-site grants such as `Sites.Selected` whose level the token does not show. Connect checks both the Graph and the SharePoint token first and keeps nothing on disk unless both pass. A compatible existing `sp_chuanhoa` configuration can be imported without modifying it. Each tenant uses its own connection profile. No security policy or application permission is changed by this program.
 
-The [two-profile sample](samples/settings.example.json) uses the legacy import format. For a new workspace, create a profile from **History** or with `profile add`. Replace the example values before connecting.
+The [two-profile sample](samples/settings.example.json) uses the legacy import format. For a new workspace, create a profile under **Connection & folders** (click **New**, fill in **Edit connection profile**, then **Save profile**) or with `profile add`. Replace the example values before connecting.
 
 Permission warnings list the actual granted scopes for Graph and SharePoint, the required read permissions and every rejected scope. Opaque tokens are reported as unverified, not incorrectly labelled as write permissions. The audit records permission names only, never access or refresh tokens. Changing the UI language also updates an error that is already displayed.
 
 ### Compare and select actions
 
-**Compare** refreshes remote inventory/metadata and compares hashes in the selected library folders plus loose root files (other root folders are not read). Since **1.2.0**, unchanged NTFS identities can reuse saved local hashes; new, changed or unsupported files are read again. It never downloads remote file content. A sign-in failure stops the scan at once. Leftover `*.spdiff-<guid>.tmp` files from an interrupted run are reported as `StaleInstallTemp`, never compared or deleted. The **Locally changed** filter lists differences whose local copy is not the last synced version. The statuses are Hash match, Missing locally, Different size/hash, Local only, Hash unverified and Error/conflict.
+**Compare** refreshes remote inventory/metadata and compares hashes in the selected library folders plus loose root files (other root folders are not read). Since **1.2.0**, unchanged NTFS identities can reuse saved local hashes; new, changed or unsupported files are read again. It never downloads remote file content. If the sign-in expires during a Compare, the main window reopens the Microsoft sign-in page; if that sign-in fails or is left unanswered for 5 minutes, the scan stops at once. Leftover `*.spdiff-<guid>.tmp` files from an interrupted run are reported as `StaleInstallTemp`, never compared or deleted. The **Locally changed** filter lists differences whose local copy is not the last synced version, or that have no earlier sync record. The statuses are Hash match, Missing locally, Different size/hash, Local only, Hash unverified and Error/conflict.
 
 QuickXorHash plus size is used for SharePoint comparison; SHA-256 verifies backups and installed bytes. QuickXorHash is non-cryptographic. Equal size alone does not prove equal content. The tool does not open documents or explain textual changes.
 
-Missing files are selected by default. Uncheck large files before applying. Matching local or verified cached bytes are reused without moving the source. The filter affects **Select visible**, but **Replace all differences** covers the entire scanned library scope, including rows hidden by filters.
+Missing files are selected by default. Uncheck large files before applying. Matching bytes from local files, earlier backups or the cache are reused without moving the source (**Reuse** column). The filter affects **Select visible**, but **Replace all differences** covers the entire scanned library scope, including rows hidden by filters. Click a column header to sort: the size columns sort by bytes and Status by what needs attention first.
 
 - **Keep local:** add selected missing files only.
 - **Select files:** add selected missing files and replace selected known differences. Use **Compare this file again** on an error row to refresh it before reviewing the next apply.
 - **Replace all differences:** replace every known size/hash difference and add selected missing files.
 
-Unverified equal-size files, local-only files and errors are excluded from automatic replacement. **Local-only files are never moved or deleted.** Review estimated network and backup sizes, then click **Apply**. Remote writes are never performed.
+Existing files for which SharePoint provides no hash (**Hash unverified**, whatever their size), local-only files and errors are never replaced, in any mode. A missing file without a SharePoint hash can still be downloaded; if SharePoint still has no hash for it, the report marks it `DownloadedUnverified`. **Local-only files are never moved or deleted.** Review estimated network and backup sizes, then click **Apply**. Remote writes are never performed.
+
+The mode returns to **Keep local** after every Compare and Apply, so choose it after comparing. The drive needs free space of up to about twice the total size of the files to be added or replaced, plus the backups; otherwise Apply stops before downloading with a disk-space error (`DiskFull`).
 
 ### Backups, metadata and reports
 
@@ -374,14 +410,16 @@ For `D:\Mirror`, application data is placed in the sibling `D:\Mirror_SPDiff\<si
 2. Set the value for that ID to the confirmed folder name, such as `"Documents"`. A value is a single folder name beneath the mirror root. Each folder can belong to one ID. Run `libraries` to check the mapping.
 3. Reconnect and run **Compare**. Review the destination paths before applying changes.
 
+The previous-folder warning can appear again on later connections even when the mapping is correct, because the old evidence stays in the workspace. Once you have confirmed the ID and folder, you can ignore that warning.
+
 **Remote inventory in 1.4.1.** A regular Compare repairs `remote-snapshot.json` after a write failure or cancellation leaves it behind the saved delta state. Partial scans record the inventory they read and any issues. The next successful scan replaces that file even when the delta feeds report no new changes.
 
-Retention runs only at the end of a complete, uncancelled Apply or Sync:
+Retention runs only at the end of a complete Apply or Sync that was not cancelled or stopped and that follows a full Compare (not after **Compare this file again**, not for a further Apply in the main window without a new Compare, and not for a CLI run limited with `--file`/`--files-from` without `--full-remote`):
 
 - **Backups that are earlier SharePoint versions** (the replaced bytes equal a previously synced and verified version): the **3 newest distinct versions per file** are kept; older and duplicate copies are deleted permanently. They may still be recovered from SharePoint version history while it exists. Matching relies on QuickXorHash, which is not cryptographic.
-- **Backups of local edits, of unknown origin or without a SharePoint hash are kept forever**, as are backups from unfinished runs or interrupted replacements.
+- **Backups of local edits, of unknown origin or without a SharePoint hash are kept forever**, as are backups from runs that ended abruptly (no `results.json`) or from interrupted replacements. For a run you stopped yourself, backups that are earlier SharePoint versions still follow the 3-version rule in later runs.
 - `prune-plan.json` records full tombstones (path, hashes, ItemId, ETag, WebUrl, modified date) before anything is deleted; each backup is re-hashed and deleted only if it matches its record; `pruned.json` records the outcome.
-- **Cache:** entries of installed versions are kept (offline restore); entries of superseded versions are deleted, only for libraries read completely in that scan. `.invalid_*` and foreign files are left alone.
+- **Cache:** entries of installed versions and of versions seen on SharePoint in that scan are kept. If a local file is deleted and SharePoint still has that version, Compare and Apply reuse the entry without downloading the content again, but still need the network to check SharePoint. Offline, the only option is to copy by hand the `cache/<id>.bin` whose SHA-256 (in `<id>.bin.verified.json`) matches `installed-manifest.json`. Entries of superseded versions are deleted, only for libraries read completely in that scan; a `.partial` without its resume state is also deleted. `.invalid_*` and foreign files are left alone.
 
 Downloads are staged and checked against current remote metadata/hash. Local changes since the scan prevent replacement. The final Windows replacement is atomic and the installed bytes are verified. File creation/modification dates follow SharePoint.
 
@@ -395,11 +433,13 @@ Open **Check options** below the library selection. **Read all local file conten
 
 Account-bound drive and list-item delta feeds detect changes. There is **no scheduled full remote refresh**. Lookup, taxonomy or user display values may change outside the library; use the full remote option when those labels need refreshing. Invalid cursors or inconsistent trees fall back to one full read per library per scan; unresolved errors do not become empty libraries. Services without list delta use full inventory instead. Every installation still obtains fresh metadata and checks the current remote version.
 
-**Check file contents while the computer is idle** defaults to on (`IdleVerification: true`). It runs only while the app is open, after 5 minutes without input, using 8 MiB SHA-256 blocks. The daily budget is 2% of cached data, at most 1 GiB, rounded to a minimum block for small folders. It pauses for user activity or foreground operations, and never refreshes the full-hash date merely after checking a block. Stop pauses it; toggle the option off/on to resume. No extra scheduled task is registered. Saved identities are an optimization, not an absolute integrity proof; replacement and backup deletion still verify actual bytes.
+**Check file contents while the computer is idle** defaults to on (`IdleVerification: true`). It runs only while the app is open, including when only the tray icon is left, after 5 minutes without input, using 8 MiB SHA-256 blocks. It covers only the most recent connection in History. The daily budget is 2% of cached data, at most 1 GiB, rounded to a minimum block for small folders. It pauses for user activity or foreground operations, and never refreshes the full-hash date merely after checking a block. Stop pauses it; toggle the option off/on to resume. No extra scheduled task is registered. Saved identities are an optimization, not an absolute integrity proof; replacement and backup deletion still verify actual bytes.
 
-The footer and I/O JSON files report **logical application I/O**, not physical SSD traffic. `Network.JsonDecodedBytes` counts decompressed JSON, not wire bytes. Download estimates exclude authentication, inventory JSON, HTTP overhead and retries. Manual Compare still writes its complete JSON/CSV reports; the logon check omits that report set.
+The **⚙ Settings** button beside the language selector opens **Check technical information…**, a read-only window that stays usable while Compare or Apply runs. It shows the app's memory (updated every second), saved and fresh hash counts, the reads, writes and API requests of the last operation and of the one running now, the sizes of the large `_SPDiff` data files, the settings and data folders, and the backup rules. **Copy details** puts all of it on the clipboard for a bug report; the text includes local folder paths. The window never contacts SharePoint and never changes a file.
 
-Schemas are stored once in `schemas/<sha256>.json` and referenced by `SchemaRef`. Keep the whole `_SPDiff` tree when moving metadata. The v2 manifest checkpoints after 50 updates or 5 seconds with changes, after durable per-file commit journals. Unmerged commits from all relevant runs are replayed on open; interrupted intents are inspected, never blindly restored over user files. Legacy manifests are preserved byte-for-byte as `.v1.backup` before migration. A raced replacement keeps the actually displaced file in `replaced/` for review.
+These figures and the I/O JSON files report **logical application I/O**, not physical SSD traffic. `Network.JsonDecodedBytes` counts decompressed JSON, not wire bytes. Download estimates exclude authentication, inventory JSON, HTTP overhead and retries. Manual Compare still writes its complete JSON/CSV reports; the logon check omits that report set.
+
+Schemas are stored once in `schemas/<sha256>.json` and referenced by `SchemaRef`. Keep the whole `_SPDiff` tree when moving metadata. Each per-file commit journal is written durably first. Since 1.5.0 the v2 manifest itself is rewritten at most once a minute (or after 2,000 commits) and at the end, and the large machine files (`installed-manifest.json`, `remote-snapshot.json`, `remote-state/`, `local-hash-cache.json`, `committed/`, `intents/`) are written as compact JSON that 1.4.x also reads. Unmerged commits from all relevant runs are replayed on open; interrupted intents are inspected, never blindly restored over user files. Legacy manifests are preserved byte-for-byte as `.v1.backup` before migration. A raced replacement keeps the actually displaced file in `replaced/` for review.
 
 ### Cancellation and failures
 
@@ -407,17 +447,54 @@ Schemas are stored once in `schemas/<sha256>.json` and referenced by `SchemaRef`
 
 On an unreliable line a download that receives no byte for 60 s is treated as stalled; dropped connections, expired download URLs and busy servers are retried too. Every attempt asks for a fresh download URL and resumes with Range, up to 8 attempts (5 s, doubling, at most 60 s apart). `results.csv` reports `Attempts` and `Stalls`. Local write failures are never retried. A partial file left after the last attempt resumes next time. Timeouts are reported as errors (`RequestTimeout`), not as cancellations.
 
-Expected operational errors are reported per file. Expand **Technical details & cause** and use **Copy error** for the exact operation, path, root cause, HTTP status/request ID, log and stack trace. Unexpected programming exceptions stop processing and terminate the application with exit code `1` after the diagnostic dialog is closed; they are not swallowed to continue running.
+Most expected operational errors are reported per file. Free space is checked before the first transfer; if it is short, the whole run is refused with `DiskFull` and nothing is replaced. `SignInRequired`, `RetryLater`, `ManifestWriteFailed` and `MetadataStoreCorrupt` stop the whole run: completed files are kept and, when the report can be written, files not yet processed are listed as `Cancelled`. Logs are in `%LOCALAPPDATA%\SharePointDiff\logs`. Expand **Technical details & cause** and use **Copy error** for the exact operation, path, root cause, HTTP status/request ID, log and stack trace. Unexpected programming exceptions stop processing and terminate the application with exit code `1` after the diagnostic dialog is closed; they are not swallowed to continue running.
 
-New error codes: `SignInRequired`, `WriteScopedApp`, `WorkspaceBusy`, `RequestTimeout`, `ServiceUnavailable`, `DownloadStalled`, `DownloadInterrupted`, `StaleInstallTemp`, `AgentNotReady`, `NoLibrariesSelected` (see the Vietnamese table for the action to take).
+| Error | What to do |
+|---|---|
+| AuthenticationFailed / AADSTS | Check the tenant, Client ID, redirect URI, account, MFA and granted permissions; do not turn off security policies |
+| SignInRequired | The saved sign-in is missing or expired; click **Sign in** or **Connect** |
+| WriteScopedApp | The Client ID has more than confirmed read access; use a dedicated read-only app |
+| AuthNetworkFailed | The Microsoft sign-in service cannot be reached; check the network and try again |
+| TokenCacheUnavailable | The saved sign-in cannot be read or written; sign in again and, if that fails, click **Forget sign-in** first |
+| SignInAccountChanged | Graph and SharePoint were signed in with different accounts; use the same account for both |
+| AccessDenied | Check both the account's access and the app's delegated permissions |
+| InvalidSite / InvalidRoot / InvalidProfile | Check the site URL, the local folder and the sign-in profile |
+| LibraryFolderCollision / LibraryMappingsInvalid | Check the reported IDs and folders, back up and correct `library-mappings.json` (see [Backups, metadata and reports](#backups-metadata-and-reports)) |
+| ReadLibraryFailed / IncompleteInventory / CountChanged / UnscannedLibrary | A library was not read completely or changed during the scan. Compare again; if it persists, tick **Read the full SharePoint inventory and metadata again** |
+| MetadataIncomplete | Some columns could not be read; the file was not updated |
+| LocalReadFailed / LinkBlocked | A local file or folder could not be read, or is a symbolic link/junction; links are not followed |
+| FileChanged | The local file changed or appeared after the scan; compare again |
+| RemoteChanged | Review the old and new values in the details, then click **Compare this file again** |
+| RemoteMissing | The file is no longer on SharePoint or no longer visible to the account; compare again |
+| DownloadSizeMismatch | The download size differs from the size SharePoint reported; it was not installed. See the byte counts in the report |
+| HashMismatch | The bytes do not match the expected hash. Check the stage and paths in the error details before trying again |
+| FileIoError | Close the open document; check write access and free space |
+| DiskFull | Not enough room for the staged copy, the installation and the backups. Nothing was replaced; free space or select fewer files |
+| PathCollision / InvalidPath | Check Unicode names, a file and folder with the same name, and names Windows does not allow; nothing is renamed automatically |
+| WorkspaceBusy | Another scan or sync is using the folder; wait and try again |
+| RequestTimeout / ServiceUnavailable | Slow network or busy SharePoint; try again later |
+| RetryLater | SharePoint asked for a longer wait than the app allows (15 minutes in the main window); try again after the time in the error details |
+| DownloadStalled / DownloadInterrupted | The downloaded part is kept; run again to resume |
+| StaleInstallTemp | A temporary file from an interrupted run; check it, then delete it yourself |
+| InterruptedCommit | An earlier update was interrupted. See `recovery-reviewed.json` in that run and compare the current file with `backups/` and `replaced/` |
+| CommitPathConflict | Another program changed the destination during the replacement. Review the copy in `replaced/` and the backup before restoring |
+| ManifestWriteFailed / MetadataStoreCorrupt | Data in `_SPDiff` could not be written or read. Check write access and free space, keep the folder as it is and see the file named in the details |
+| HashCacheInvalid | Saved hashes cannot be used (also after the folder path changed); the app reads the files again by itself |
+| HashCacheMismatch | The idle check found contents that do not match the saved hash; compare again before updating |
+| SettingsRead / SettingsWrite / SettingsBusy | The configuration in `%LOCALAPPDATA%\SharePointDiff` could not be read or written; see [History, profiles and moving to another PC](#history-profiles-and-moving-to-another-pc) |
+| AgentNotReady | The saved library selection for this site and folder is missing or damaged. Click **Compare** in the main window to save it again; in the CLI, pass `--library` |
+| BackgroundCheckOff | The Windows sign-in check is off while the tray icon still runs. Finish a Compare without issues and turn the option on again, or choose **Exit** in the tray menu |
+| PinnedTargetChanged | The pinned connection or libraries changed after the check; nothing was downloaded. Click **Retry** on the card |
+| PinnedHistoryMissing / PinnedProfileMissing / PinnedLibraryMissing | The pinned connection, profile or library is gone. Connect again, choose the profile and libraries, turn the option off, Compare, then turn it on again |
+| NoLibrariesSelected | There is no library to compare. Select at least one; in the CLI, run `libraries` and pass `--library` |
 
 ### Check at Windows sign-in
 
-The **Check for changes when I sign in to Windows** option keeps a local copy ready for when M365 online is slow. It needs a completed Compare for the current site and folder, a read-only app, no `SPDIFF_SETTINGS_PATH` and non-demo mode. It takes effect at the next Windows sign-in.
+The **Check for changes when I sign in to Windows** option keeps a local copy ready for when M365 online is slow. It can be turned on only while connected, after a Compare of the current site, folder and library selection that finished **without any issue** (compare again after restarting the app or changing the libraries). It also needs a read-only app, no `SPDIFF_SETTINGS_PATH` and non-demo mode. It takes effect at the next Windows sign-in.
 
 1. The app registers its own `HKCU\...\CurrentVersion\Run` entry (`"<exe>" --agent`): no admin rights, no Windows service.
 2. About 60 s after sign-in the tray agent waits for the network (up to 15 min) and uses the saved sign-in.
-3. It scans, at low priority, only the libraries pinned when you enabled the check. To change the target, turn the check off, compare the new group, then enable it again. Transient failures are retried for up to 60 min.
+3. It scans, at low priority, only the libraries pinned when you enabled the check. To change the target, turn the check off, compare the new group, then enable it again. Transient failures are retried up to 5 times (after 1, 2, 5, 10 and 15 minutes) within a 60-minute limit.
 4. It does not re-check on unlock or resume from Sleep; use **Check now** in the tray menu.
 
 The card (bottom-right) shows:
@@ -427,15 +504,19 @@ The card (bottom-right) shows:
 
 **Sync** downloads every missing file and **replaces every differing file, including your local edits**, always after a verified backup. **Details** opens the main window in Keep-local mode. **Later** does nothing.
 
+With no changes only the tooltip is updated, except that a scan with issues (such as an unreadable library) shows a problem card and a previous library folder raises a Windows notification. When there are changes, the previous-folder warning is shown on the card itself.
+
 Nothing is written to the folder before you click Sync. When the saved sign-in has expired the icon turns amber and a Sign-in card appears; the browser opens **only when you click**.
 
-Keep the exe in a stable folder such as `%LOCALAPPDATA%\Programs\SharePointDiff`, and use **Use this copy** after moving it. Before using the option:
+Keep the exe in a stable folder such as `%LOCALAPPDATA%\Programs\SharePointDiff`. After moving it, choose **Exit** in the tray menu of the old copy, open the new copy, click **Connect** and **Compare**, and once Compare finishes without any issue click **Use this copy**.
+
+Before using the option:
 - pin the tray icon;
 - exit the agent before republishing;
 - remove v1.0 copies, which ignore the folder lock;
 - unblock a downloaded ZIP.
 
-Untick the option (always possible, even when the conditions for turning it on no longer hold), or choose Exit in the tray menu, to stop it. **Check now** stops a logon check that is waiting for the network or a retry and checks at once. A Compare or Apply in the main window drops the agent's out-of-date prompt. A stopped or partly failed Sync is reported as incomplete, never as up to date.
+To turn the check off, untick the option (always possible, even when the conditions for turning it on no longer hold); this removes the Run entry. **Exit** in the tray menu only stops the agent for the current Windows session; it starts again at the next sign-in. **Check now** stops a logon check that is waiting for the network or a retry and checks at once. A Compare or Apply in the main window drops the agent's out-of-date prompt. After a stopped or partly failed Sync the tray tooltip says the sync is incomplete (or asks you to sign in if the sign-in expired), never up to date. If the sync stopped because the sign-in expired, the notification is titled "Microsoft sign-in required"; otherwise it is still titled "SharePoint Diff sync finished", so read its text for the stop or the error count.
 
 Version 1 supports commercial SharePoint Online and current file versions only. It does not upload, synchronize permissions or download version history/comments. Validate replacement on a separate test folder before using a new production mirror.
 
@@ -452,13 +533,26 @@ $root = 'D:\Mirrors\Engineering'
 .\SharePointDiff.exe apply --plan 'D:\Plans\engineering.json'
 ~~~
 
-Use profile add NAME --tenant ID --client-id GUID to create an Entra profile and profile use NAME to select it. Omit site, root or profile to use saved settings. Repeat --library to choose libraries. --file and --files-from compare the listed mirror-relative paths directly. Use --full-remote to request a complete inventory. The default keep mode adds missing files only. ask reviews differences one at a time, selected replaces explicit differences, and all replaces all eligible differences in scope. Use apply without --plan to compare and apply in the same sign-in session. The CLI skips saved-plan entries that changed and reports them for review.
+Use profile add NAME --tenant ID --client-id GUID to create an Entra profile and profile use NAME to select it. Repeat --library to choose libraries. --file and --files-from compare the listed mirror-relative paths directly. Use --full-remote to request a complete inventory. The default keep mode adds missing files only. ask reviews differences one at a time, selected replaces explicit differences, and all replaces all eligible differences in scope. Use apply without --plan to compare and apply in the same sign-in session. The CLI skips saved-plan entries that changed and reports them for review.
 
-Use --non-interactive --format json with a valid saved sign-in for scripts. Redirected input or output also disables prompts and browser sign-in. A FullControl profile is available interactively for one process only. JSON uses stdout and progress uses stderr. Unicode filenames and metadata remain intact. See the exit-code table above. Ctrl+C stops the operation and allows an active commit to finish verification and journaling.
+Omit --site, --root or --profile to use saved values: site and folder come from the newest connection in history.json, and the profile is the default one, set by profile use or by **Save profile** in the app. **Pass --site and --root together.** If you give only one, the other comes from the newest connection even when that connection belongs to a different site. With a saved profile, libraries, compare and apply without --plan record the site and folder as the newest connection. A compare that finishes without issues and has no file filter also saves the library scope, including one chosen with --library. Use --tenant and --client-id instead of --profile for a one-off connection that is not recorded. The mirror folder must already exist.
+
+Use --non-interactive --format json with a valid saved sign-in for scripts. Redirected input or output also disables prompts and browser sign-in. --overwrite ask is then rejected with exit code 2; use keep, selected (with --file or --files-from) or all. A FullControl profile is available interactively for one process only. JSON uses stdout and progress uses stderr. The result has schemaVersion, command, exitCode, data, message, reportDirectory, error and permissions. Check exitCode first: error is null when the command finishes with items to review (exit code 4), or when apply is cancelled or has to stop after it has started (data.stopReason gives the reason for a stop). Items to review are in data.issues and data.entries for compare, or in data.scan.issues, data.scan.entries, data.skipped and data.transfers for apply. Unicode filenames and metadata remain intact. Add --exit-code to compare to get exit code 10 when entries do not match. Use --rehash-all to read all local content again. --save-plan needs a new file path outside the mirror folder. Ctrl+C stops the operation and allows an active commit to finish verification and journaling.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Completed. |
+| 1 | Unexpected fault. Check the stage and the log. |
+| 2 | Invalid arguments, configuration or saved plan. |
+| 3 | Sign-in required or access denied. |
+| 4 | Some items failed, are unverified or need another review. |
+| 5 | The operation could not run or had to stop, for example because the folder is locked, the disk is full or the service is unavailable. |
+| 10 | compare --exit-code completed and found entries that do not match: missing files, differing files or files that exist only on this PC. Errors or unverified entries return 4 instead. |
+| 130 | Cancelled. Check the report for files that were completed. |
 
 ## Build, kiểm thử và Git
 
-Mở `SharePointDiff.sln` trong Visual Studio 2026 hoặc dùng .NET SDK 10:
+Mở `SharePointDiff.sln` trong Visual Studio 2026 hoặc dùng .NET SDK 10.0.302 trở lên trong nhánh 10.0 (theo `global.json`):
 
 ```powershell
 dotnet restore SharePointDiff.sln
@@ -469,15 +563,15 @@ dotnet publish src\SharePointDiff.App -c Release -r win-x64 --self-contained tru
 
 Các gói NuGet được ghim phiên bản. Bản publish gom ứng dụng thành một `.exe` có sẵn .NET 10 Desktop Runtime. Không bật trimming cho WPF.
 
-Có thể chạy `scripts\Publish.ps1` bằng PowerShell 7 để restore theo lockfile, build, kiểm thử và publish trong một lượt. Xem [báo cáo kiểm chứng / verification report](docs/Verification.md) để biết kết quả và phạm vi đã thử.
+Có thể chạy `scripts\Publish.ps1` bằng PowerShell 7.4 trở lên để restore theo lockfile, build, kiểm thử và publish trong một lượt. Xem [báo cáo kiểm chứng / verification report](docs/Verification.md) để biết kết quả và phạm vi đã thử.
 
-Chạy `scripts\Package.ps1` bằng PowerShell 7 để build, chạy kiểm thử và tạo ZIP, EXE đứng riêng cùng `SHA256SUMS.txt` trong `dist\v<version>`. Script lấy ghi chú từ `docs/releases/v<version>.md`, kiểm tra số mục trong ZIP và đối chiếu SHA-256 của EXE trong ZIP. Tệp trong `dist` là đầu ra phát hành.
+Chạy `scripts\Package.ps1` bằng PowerShell 7.4 trở lên để build, chạy kiểm thử và tạo ZIP, EXE đứng riêng, `SHA256SUMS.txt` (mã của cả ZIP và EXE) cùng `RELEASE.md` trong `dist\v<version>`. Script lấy ghi chú từ `docs/releases/v<version>.md`, kiểm tra số mục trong ZIP và đối chiếu SHA-256 của EXE trong ZIP. Nếu ZIP của phiên bản đó đã có, hoặc phiên bản trong `app.manifest` không khớp, script dừng ngay trước khi build. Workflow GitHub **Verify standalone Windows package** kiểm tra mã của ZIP đã phát hành và chạy các bộ smoke trên máy Windows không thấy runtime .NET dùng chung.
 
-Use `scripts/Package.ps1` in PowerShell 7 to restore from the lockfiles, build, test and create the ZIP, standalone EXE and checksum file in `dist/v<version>`. It uses the matching release notes and verifies the executable inside the ZIP. The GitHub workflow **Verify standalone Windows package** checks the published ZIP hash and runs the smoke suites on a Windows runner without shared .NET runtimes visible.
+Use `scripts/Package.ps1` in PowerShell 7.4 or later to restore from the lockfiles, build, test and create the ZIP, standalone EXE, `SHA256SUMS.txt` (hashes of both) and `RELEASE.md` in `dist/v<version>`. It uses the matching release notes and verifies the executable inside the ZIP. If the ZIP for that version already exists, or the version in `app.manifest` does not match, it stops before building anything. The GitHub workflow **Verify standalone Windows package** checks the published ZIP hash and runs the smoke suites on a Windows runner without shared .NET runtimes visible.
 
 Bộ kiểm thử có thêm tiến trình thử riêng `SharePointDiff.Probe`, tự kết thúc cưỡng bức tại sáu mốc sao lưu/ghi đè/nhật ký/checkpoint để thử mở lại; không đóng tiến trình của người dùng. Thử nén HTTP dùng máy chủ TCP cục bộ, không tốn data internet.
 
-Kiểm thử lõi dùng tệp giả lập, HTTP giả lập và đồng hồ giả: hash độc lập, Unicode, chọn từng tệp/tất cả, không tải khi quét, giữ local-only, backup, nguồn/local thay đổi, tải sai, metadata, huỷ/thử lại, HTTP Range và throttling. Phần mới gồm: tải tiếp khi treo hoặc đứt mạng, xoay vòng sao lưu và dọn cache, khoá thư mục, kiểm tra nền, và cache đăng nhập DPAPI cùng chặn token có quyền ghi. Không ghi lên SharePoint hoặc hồ sơ dự án thật.
+Kiểm thử lõi dùng tệp giả lập, HTTP giả lập và đồng hồ giả: hash độc lập, Unicode, chọn từng tệp/tất cả, không tải khi quét, giữ local-only, backup, nguồn/local thay đổi, tải sai, metadata, huỷ/thử lại, HTTP Range và throttling. Bộ thử còn gồm: tải tiếp khi treo hoặc đứt mạng, xoay vòng sao lưu và dọn cache, khoá thư mục, kiểm tra nền, cache đăng nhập DPAPI cùng chặn token có quyền ghi, dòng lệnh và danh sách đã lưu, lịch sử và hồ sơ kết nối, ánh xạ thư viện, kiểm kê delta, cache hash trên máy, nén HTTP và phục hồi sau khi tiến trình bị ngắt. Không ghi lên SharePoint hoặc hồ sơ dự án thật.
 
 Chạy giao diện với 10.000 tệp giả, không kết nối hay cập nhật dữ liệu:
 
@@ -496,9 +590,12 @@ Các cờ khác:
 - `--demo --agent --ui-smoke <thư-mục>` kiểm tra agent và thẻ thông báo.
 - Hai lệnh smoke thoát `0` khi đạt, `3` khi không đạt.
 - `--demo --agent --fatal-smoke tray` kiểm tra lỗi phát sinh từ menu khay.
-- `scripts\Smoke.ps1 -Exe <đường-dẫn-exe>` (PowerShell 7) chạy cả bốn lượt với cấu hình cách ly và xác nhận không đụng gì ngoài `tmp\`.
+- `scripts\Smoke.ps1 -Exe <đường-dẫn-exe>` chạy cả bốn lượt với cấu hình cách ly, xác nhận thư mục cấu hình cách ly chỉ có nhật ký lỗi của hai lượt lỗi có chủ đích, rồi xác nhận thư mục `%LOCALAPPDATA%\SharePointDiff`, các thư mục `*_SPDiff` được theo dõi, thư mục demo và mục Run không đổi. Chỉ chạy khi ứng dụng thật và biểu tượng khay đã đóng.
+- `scripts\CliSmoke.ps1 -Exe <đường-dẫn-exe>` kiểm tra dòng lệnh: trợ giúp, hồ sơ Unicode, JSON, mã thoát, lỗi cần đăng nhập và phiên bản nhúng trong manifest của EXE.
+- `scripts\HistorySmoke.ps1 -Exe <đường-dẫn-exe>` mở cửa sổ thật (kèm cửa sổ Thông số kỹ thuật) với danh mục cấu hình có, thiếu hoặc hỏng, xác nhận không tệp cấu hình nào bị tạo hay ghi lại, và thử WPF cùng CLI lưu hồ sơ đồng thời. Script chạy `--gui --ui-smoke` không kèm `--demo` và tự đặt `SPDIFF_SETTINGS_PATH`; nếu thiếu biến này, chế độ đó thoát với mã `3`.
+- Cả ba script cần PowerShell 7.4 trở lên và ghi kết quả vào `tmp\`.
 
-`--demo --fatal-smoke` chủ động tạo lỗi để kiểm tra log và mã thoát `1`, không hiện hộp lỗi tương tác. Không dùng các cờ kiểm thử này cho quy trình sử dụng thông thường. Biến môi trường `SPDIFF_SETTINGS_PATH` có thể chuyển cấu hình/log sang thư mục thử riêng.
+`--demo --fatal-smoke` chủ động tạo lỗi để kiểm tra log và mã thoát `1`, không hiện hộp lỗi tương tác. Không dùng các cờ kiểm thử này cho quy trình sử dụng thông thường. Biến môi trường `SPDIFF_SETTINGS_PATH` đổi nơi lưu cấu hình, log và phiên đăng nhập sang một thư mục thử riêng. Giá trị phải là đường dẫn tệp, ví dụ `D:\Temp\spdiff\settings.json`: ứng dụng chỉ dùng thư mục cha (`D:\Temp\spdiff`) và bỏ qua tên tệp.
 
 ### Quy ước xuống dòng
 
@@ -506,7 +603,7 @@ Các cờ khác:
 - Git chuẩn hoá nội dung text trong object database về LF; đó là hành vi bình thường. `git ls-files --eol` thường hiện `i/lf w/crlf`.
 - `.editorconfig` quy định UTF-8, CRLF, khoảng trắng và newline cuối tệp. Ảnh/icon được đánh dấu binary.
 - Không phụ thuộc cấu hình `core.autocrlf` toàn máy. Repo dùng cấu hình local và attributes rõ ràng; không đổi Git config toàn cục.
-- `bin`, `obj`, `.vs`, `publish`, test results và dữ liệu người dùng không được đưa vào commit. Repo chỉ chứa mã ứng dụng, kiểm thử, tài liệu và tài nguyên giao diện.
+- `bin`, `obj`, `.vs`, `publish`, `dist`, `tmp`, test results và dữ liệu người dùng không được đưa vào commit. Repo chỉ chứa mã ứng dụng, kiểm thử, script, tài liệu và tài nguyên giao diện.
 
 ## Kiến trúc và nguồn tham khảo
 
@@ -515,7 +612,8 @@ Các cờ khác:
 | `SharePointDiff.App` | WPF/MVVM, Fluent light theme, tài nguyên VI/EN, hồ sơ và lỗi chi tiết; agent khay (`--agent`) |
 | `SharePointDiff.Cli` | Phân tích lệnh, duyệt tệp, lưu danh sách, xuất JSON và mã thoát. Được gói trong cùng EXE với WPF. |
 | `SharePointDiff.Core` | MSAL (cache DPAPI), Graph/REST chỉ đọc, kiểm kê, hash, kế hoạch cập nhật, cache/backup/manifest, xoay vòng, kiểm tra nền |
-| `SharePointDiff.Tests` | Kiểm thử dữ liệu thử và HTTP giả lập |
+| `SharePointDiff.Tests` | Kiểm thử Core và CLI bằng dữ liệu thử và HTTP giả lập. Giao diện được kiểm tra bằng các script smoke. |
+| `SharePointDiff.Probe` | Tiến trình phụ cho thử ngắt đột ngột. Các chế độ `--live*` chạy thủ công, đăng nhập và đọc một site thật (có thể tải một tệp nhỏ); bộ kiểm thử không gọi chúng. |
 
 Nguồn kỹ thuật:
 

@@ -59,6 +59,30 @@ public sealed class ResourceTests
         Assert.Equal(en.Keys.Order(StringComparer.Ordinal), neutral.Keys.Order(StringComparer.Ordinal));
         foreach (var (key, value) in en) Assert.True(Tokens(value) == Tokens(neutral[key]), key);
     }
+    /// <summary>The neutral file is the last-resort text for both languages, so it must be the English text, not only the same keys.</summary>
+    [Fact]
+    public void NeutralResxValuesEqualEnUs()
+    {
+        var neutral = Resx("Strings.resx"); var en = Resx("Strings.en-US.resx");
+        var different = en.Where(p => !neutral.TryGetValue(p.Key, out var value) || value != p.Value).Select(p => p.Key).ToArray();
+        Assert.True(different.Length == 0, "Strings.resx differs from Strings.en-US.resx: " + string.Join(", ", different));
+        // Vietnamese letters (other than in names that are the same in both languages) mean text was pasted into the wrong file.
+        var vietnamese = new Regex("[ăâđêôơưĂÂĐÊÔƠƯ\u1EA0-\u1EF9]");
+        var pasted = en.Where(p => vietnamese.IsMatch(p.Value)).Select(p => p.Key).ToArray();
+        Assert.True(pasted.Length == 0, "Strings.en-US.resx contains Vietnamese text: " + string.Join(", ", pasted));
+    }
+    /// <summary>The Windows manifest embedded in the EXE carries the release version too; it was left at 1.3.1.0 for three releases.</summary>
+    [Fact]
+    public void AppManifestVersionMatchesProjectVersion()
+    {
+        string app = Path.Combine(RepoRoot(), "src", "SharePointDiff.App");
+        string version = XDocument.Load(Path.Combine(app, "SharePointDiff.App.csproj")).Descendants("Version").Single().Value;
+        Assert.Matches(@"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$", version);
+        XNamespace asm = "urn:schemas-microsoft-com:asm.v1";
+        string identity = (string)XDocument.Load(Path.Combine(app, "app.manifest")).Root!.Element(asm + "assemblyIdentity")!.Attribute("version")!;
+        Assert.Equal(version.Split('-')[0] + ".0", identity);
+        Assert.All(identity.Split('.'), part => Assert.InRange(int.Parse(part), 0, 65535)); // a malformed value stops the EXE from starting
+    }
     /// <summary>Every key the App asks for literally exists; dynamic "Status" + DiffStatus keys and progress codes are covered too.</summary>
     [Fact]
     public void EveryReferencedResourceKeyExists()

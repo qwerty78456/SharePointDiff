@@ -118,9 +118,11 @@ public sealed partial class DiffService(IRemoteReader remote)
         if (report) result = result with { ReportDirectory = await ReportWriter.WriteScanAsync(workspace, result, ct) };
         await manifest.ObserveMatchesAsync(result.Entries.Where(e => e.Status == DiffStatus.Match), ct);
         await manifest.FlushAsync();
+        // Classifying differences needs two hashes per record; hand them over now instead of loading the manifest again.
+        var installed = await manifest.DigestAsync(ct);
         await hashes.SaveAsync(ct);
         await JsonFiles.WriteAsync(Path.Combine(workspace.DataRoot, "last-scan-io.json"), measurements.Snapshot(), ct);
-        return result with { Statistics = measurements.Snapshot() };
+        return result with { Statistics = measurements.Snapshot(), Installed = installed };
     }
     private static DiffStatus ClassifyFile(LocalFile? local, RemoteFile? file, OperationIssue? issue) =>
         issue != null ? DiffStatus.Error : file == null ? DiffStatus.LocalOnly : local == null ? DiffStatus.MissingLocal :
@@ -227,12 +229,11 @@ public sealed partial class DiffService(IRemoteReader remote)
         if (libraries.Length == 0) throw new OperationException("NoLibrariesSelected", root);
         var scan = await ScanAsync(site, root, libraries, progress, ct, report: false, options: new(Background: true));
         var workspace = new Workspace(site, root);
-        var installed = await ManifestStore.ReadAllAsync(workspace, ct);
+        var installed = scan.Installed ?? new Dictionary<string, InstalledDigest>();
         string runs = Path.Combine(workspace.DataRoot, "runs");
         bool firstSync = !Directory.Exists(runs) || !Directory.EnumerateDirectories(runs).Any(d => File.Exists(Path.Combine(d, "results.json")));
         int failed = libraries.Count(l => !scan.RemoteFolders.Contains(l.LocalFolder));
-        var provenance = Classify(scan.Entries, installed);
-        var changed = provenance.Where(p => p.Value != Provenance.Pristine).Select(p => p.Key).ToHashSet();
+        var changed = LocallyChangedKeys(scan.Entries, installed);
         return new(scan, libraries, fresh, Summarize(scan, installed, fresh.Length, failed, firstSync), changed)
         { MappingWarnings = connection.Warnings };
     }
@@ -243,7 +244,12 @@ public sealed partial class DiffService(IRemoteReader remote)
         return Plan(list, list.Where(e => e.Status == DiffStatus.MissingLocal).Select(e => SafePaths.Key(e.RelativePath)).ToHashSet(), OverwriteMode.AllDifferences);
     }
     /// <summary>Where each difference's local bytes come from, relative to the last verified SharePoint version in the manifest.</summary>
-    public static IReadOnlyDictionary<string, Provenance> Classify(IEnumerable<DiffEntry> entries, IReadOnlyDictionary<string, InstalledRecord> installed)
+    public static IReadOnlyDictionary<string, Provenance> Classify(IEnumerable<DiffEntry> entries, IReadOnlyDictionary<string, InstalledRecord> installed) =>
+        Classify(entries, Digest(installed));
+    public static IReadOnlyDictionary<string, InstalledDigest> Digest(IReadOnlyDictionary<string, InstalledRecord> installed) =>
+        installed.ToDictionary(p => p.Key, p => InstalledDigest.Of(p.Value), StringComparer.Ordinal);
+    /// <inheritdoc cref="Classify(IEnumerable{DiffEntry}, IReadOnlyDictionary{string, InstalledRecord})"/>
+    public static IReadOnlyDictionary<string, Provenance> Classify(IEnumerable<DiffEntry> entries, IReadOnlyDictionary<string, InstalledDigest> installed)
     {
         var result = new Dictionary<string, Provenance>();
         foreach (var e in entries.Where(e => e.IsDifference && e.Local != null && e.Remote != null))
@@ -256,7 +262,20 @@ public sealed partial class DiffService(IRemoteReader remote)
         }
         return result;
     }
-    public static CheckSummary Summarize(ScanResult scan, IReadOnlyDictionary<string, InstalledRecord> installed, int newLibraries, int failedLibraries, bool firstSync)
+    /// <summary>Keys of differences whose local bytes are not the last verified SharePoint version (the "Locally changed" filter).</summary>
+    public static IReadOnlySet<string> LocallyChangedKeys(IEnumerable<DiffEntry> entries, IReadOnlyDictionary<string, InstalledDigest>? installed) =>
+        Classify(entries, installed ?? new Dictionary<string, InstalledDigest>()).Where(p => p.Value != Provenance.Pristine).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+    /// <summary>After a targeted comparison: each re-compared path takes its new answer, every other path keeps its earlier one.</summary>
+    public static IReadOnlySet<string> MergeLocallyChanged(IReadOnlySet<string> previous, IEnumerable<DiffEntry> rechecked, IReadOnlySet<string> recheckedChanged)
+    {
+        var merged = new HashSet<string>(previous, StringComparer.Ordinal);
+        foreach (var entry in rechecked) merged.Remove(SafePaths.Key(entry.RelativePath));
+        merged.UnionWith(recheckedChanged);
+        return merged;
+    }
+    public static CheckSummary Summarize(ScanResult scan, IReadOnlyDictionary<string, InstalledRecord> installed, int newLibraries, int failedLibraries, bool firstSync) =>
+        Summarize(scan, Digest(installed), newLibraries, failedLibraries, firstSync);
+    public static CheckSummary Summarize(ScanResult scan, IReadOnlyDictionary<string, InstalledDigest> installed, int newLibraries, int failedLibraries, bool firstSync)
     {
         var plan = SyncAll(scan.Entries);
         var provenance = Classify(scan.Entries, installed);

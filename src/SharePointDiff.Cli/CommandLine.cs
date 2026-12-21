@@ -545,7 +545,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
     };
     private static int ExitFor(string code) => code switch
     {
-        "InvalidSite" or "InvalidRoot" or "InvalidProfile" or "SettingsRead" or "NoLibrariesSelected" or "AgentNotReady"
+        "InvalidSite" or "InvalidRoot" or "InvalidProfile" or "SettingsRead" or "NoLibrariesSelected" or "AgentNotReady" or "BackgroundCheckOff" or "PinnedTargetChanged"
             or "PlanWorkspaceChanged" or "PlanVersionUnavailable" or "PlanWorkspaceIdentityUnavailable" => 2,
         "SignInRequired" or "AccessDenied" or "AuthenticationFailed" or "PlanAccountChanged" or "SignInAccountChanged"
             or "PlanAccountUnavailable" => 3,
@@ -564,6 +564,8 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         "LibraryMappingsInvalid" => "Correct the saved library mappings before connecting again.",
         "NoLibrariesSelected" => "No available libraries were selected. Run libraries to check their IDs.",
         "AgentNotReady" => "The saved library selection cannot be read. Pass --library with a current library ID.",
+        "BackgroundCheckOff" => "The check at Windows sign-in is turned off in the desktop app.",
+        "PinnedTargetChanged" => "The pinned connection or libraries changed after the check. Check again.",
         "PlanWorkspaceChanged" => "The mirror folder is different from the one that was approved.",
         "PlanLibraryChanged" => "The library is unavailable or its folder mapping has changed.",
         "LibraryNotAvailable" => "A previously selected library is unavailable.",
@@ -593,6 +595,22 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         "FileRecheckFailed" or "FileRecheckUnavailable" => "Could not check this file. See the report.",
         "LinkBlocked" or "OutsideRoot" or "PathCollision" => "The path cannot be used safely in this mirror.",
         "IOException" or "FileIoError" or "UnauthorizedAccessException" => "A file could not be read or written. Check the log for the system error.",
+        "MetadataStoreCorrupt" => "Saved metadata is damaged, has a missing schema or uses an unsupported format. Updates stopped; see the affected file in the log.",
+        "InterruptedCommit" => "A previous update was interrupted. Current files were checked and backups kept; see recovery-reviewed.json in the interrupted run's folder.",
+        "SettingsWrite" => "Unable to save settings. Check write access to your user data folder.",
+        "HashCacheInvalid" => "Saved hashes are damaged. File contents will be read again; old hashes will not be used.",
+        "RequestTimeout" => "SharePoint did not answer in time. The connection may be slow; try again later.",
+        "DownloadInterrupted" or "DownloadStalled" => "The download was interrupted or stopped receiving data. The part already downloaded is kept and resumes next time.",
+        "InvalidDownload" => "Invalid download response; the local file is preserved.",
+        "InvalidDeltaLink" => "SharePoint returned an invalid paging or delta URL. The request stopped before credentials could be sent to an unexpected endpoint.",
+        "InvalidResponse" => "SharePoint returned unreadable or invalid data. See the endpoint and parsing error in the log.",
+        "HttpError" => "The Microsoft request failed. Try again later.",
+        "ReadLibraryFailed" => "Unable to read the library; it is not treated as empty.",
+        "CountChanged" => "The item count changed during the scan. Compare again before applying.",
+        "UnsupportedItem" => "This SharePoint item type is not supported.",
+        "NotEligible" => "This item is not eligible for updating.",
+        "InvalidPath" => "The name or path is invalid on Windows; the file is skipped.",
+        "TransferFailed" => "The file could not be updated. Cached data is retained for retry.",
         _ => "The operation could not complete. Check the diagnostic log or report."
     };
 

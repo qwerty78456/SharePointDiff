@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử SharePoint Diff 1.4.1
 
+**Ngày phát hành** 15/12/2026 · **Tag** `v1.4.1` (commit `d93d54a`)
+
 Bản vá giữ ánh xạ thư viện theo ID và tự cập nhật `remote-snapshot.json` sau khi một lần quét gặp lỗi ghi hoặc bị hủy. Bản dựng kiểm thử chạy trên Windows x64 với .NET 10.
 
 | Hạng mục | Kết quả |
@@ -9,7 +11,8 @@ Bản vá giữ ánh xạ thư viện theo ID và tự cập nhật `remote-snap
 | Smoke test CLI | 13 mục đạt, gồm đầu ra JSON, tên Unicode, mã thoát và lỗi đăng nhập |
 | Smoke test lịch sử | 7 mục đạt, gồm danh mục thiếu hoặc hỏng và ghi đồng thời |
 | Smoke test Windows | Cửa sổ chính, tác vụ khay, hai đường lỗi nghiêm trọng và hai kiểm tra ghi dữ liệu đều đạt |
-| Bản phân phối v1.4.0 | SHA-256 của EXE và ZIP khớp với `SHA256SUMS.txt` |
+| Bản phân phối v1.4.0 (mốc so sánh) | SHA-256 của EXE và ZIP khớp với `SHA256SUMS.txt` |
+| Bản phân phối v1.4.1 (kiểm tra bổ sung 16/12/2026) | SHA-256 của EXE và ZIP khớp với `SHA256SUMS.txt`. ZIP có 7 mục, EXE trong ZIP khớp EXE đứng riêng |
 
 ## Ánh xạ thư viện
 

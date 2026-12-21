@@ -168,9 +168,18 @@ public static class CatalogStore
 
     public static (HistoryEntry Entry, ConnectionProfile Profile) Resolve(BackgroundTarget? pin)
     {
-        if (pin == null) throw new OperationException("AgentNotReady", SettingsStore.PathName);
+        // No pinned target means the option "check at Windows sign-in" is off (a tray process may still be running).
+        if (pin == null) throw new OperationException("BackgroundCheckOff", SettingsStore.PathName);
         var entry = History().Entries.Find(e => e.Id == pin.EntryId) ?? throw new OperationException("PinnedHistoryMissing", HistoryPath);
         var profile = Profiles().Profiles.Find(p => p.Id == entry.ProfileId) ?? throw new OperationException("PinnedProfileMissing", ProfilesPath);
         return (entry, profile);
+    }
+    /// <summary>Sync is allowed only for the target the check used: the pinned connection and library set must not have changed since.</summary>
+    public static HistoryEntry EnsureSamePin(BackgroundTarget? pin, Guid? checkedEntryId, IEnumerable<string> checkedLibraryIds)
+    {
+        var (entry, _) = Resolve(pin);
+        if (entry.Id != checkedEntryId || !pin!.LibraryIds.Select(LibrarySelectionStore.Id).ToHashSet().SetEquals(checkedLibraryIds.Select(LibrarySelectionStore.Id)))
+            throw new OperationException("PinnedTargetChanged", SettingsStore.PathName);
+        return entry;
     }
 }

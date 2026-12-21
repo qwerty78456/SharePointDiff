@@ -287,7 +287,7 @@ public sealed partial class SharePointReader
             await JsonFiles.WriteAsync(schemaPath, schema, ct);
         }
         string snapshotPath = Path.Combine(directory, "snapshots", pass.State.Generation + ".json");
-        if (pass.Changed || !File.Exists(snapshotPath)) await JsonFiles.WriteNewAsync(snapshotPath, pass.State, ct);
+        if (pass.Changed || !File.Exists(snapshotPath)) await JsonFiles.WriteNewAsync(snapshotPath, pass.State, ct, compact: true);
         var cursor = new RemoteCursor(StateVersion, pass.State.Generation, pass.State.Account, pass.DriveLink, pass.ListLink,
             pass.Changed ? previous?.Generation : previous?.PreviousGeneration);
         if (cursor != previous) await JsonFiles.WriteAsync(Path.Combine(directory, "cursor.json"), cursor, ct);

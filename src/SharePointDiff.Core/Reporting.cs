@@ -4,6 +4,11 @@ namespace SharePointDiff.Core;
 
 /// <param name="Source">Audit only: Downloaded, Reused or Matched. Retention never depends on it.</param>
 public sealed record InstalledRecord(string Path, string Sha256, string? SharePointHash, string ETag, DateTimeOffset ObservedAt, RemoteFile Remote, string? Source = null);
+/// <summary>The part of an <see cref="InstalledRecord"/> that classifying a difference needs (a few hundred bytes instead of the whole SharePoint metadata).</summary>
+public sealed record InstalledDigest(string Sha256, string? SharePointHash)
+{
+    public static InstalledDigest Of(InstalledRecord record) => new(record.Sha256, record.SharePointHash);
+}
 public static class ManifestStore
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);

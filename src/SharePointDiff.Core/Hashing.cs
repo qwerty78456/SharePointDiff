@@ -44,7 +44,8 @@ public static class FileHashing
         byte[] buffer = ArrayPool<byte>.Shared.Rent(1024 * 1024);
         try
         {
-            await using var output = new FileStream(target, mode, FileAccess.Write, FileShare.None, 1024 * 1024, true);
+            // Unbuffered: every write is already a pooled 1 MiB chunk, so a FileStream buffer would only add a 1 MiB large-object allocation per copy.
+            await using var output = new FileStream(target, mode, FileAccess.Write, FileShare.None, 0, true);
             int n;
             while ((n = await input.ReadAsync(buffer.AsMemory(), ct)) != 0)
             {

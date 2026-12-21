@@ -243,6 +243,41 @@ public sealed class AgentCheckTests
         Assert.Equal(new byte[] { 1 }, await File.ReadAllBytesAsync(local.FullPath));
     }
     [Fact]
+    public void MergeLocallyChangedReplacesOnlyRecheckedPaths()
+    {
+        IReadOnlySet<string> previous = new HashSet<string> { SafePaths.Key("Docs/a"), SafePaths.Key("Docs/keep") };
+        var merged = DiffService.MergeLocallyChanged(previous, [Entry("Docs/a", DiffStatus.Match, H("x")), Entry("Docs/b", DiffStatus.DifferentHash, H("y"))],
+            new HashSet<string> { SafePaths.Key("Docs/b") });
+        Assert.Equal(new[] { SafePaths.Key("Docs/b"), SafePaths.Key("Docs/keep") }, merged.Order(StringComparer.Ordinal));
+        Assert.Equal(2, previous.Count); // the input set is not changed
+    }
+    /// <summary>Review item 6.3: after "Compare this file again" the Locally changed answer equals what a full scan would say,
+    /// using the digest of the earlier full scan instead of reading the manifest again.</summary>
+    [Fact]
+    public async Task TargetedCompareReclassifiesLikeAFullScan()
+    {
+        using var f = new Fixture(); var workspace = new Workspace(Fixture.Site, f.Root);
+        await f.LocalAsync("Docs/a", [1]); await f.LocalAsync("Docs/b", [3]); var p = await f.LocalAsync("Docs/p", [5]);
+        var remote = new FakeRemote();
+        remote.Add(Fixture.Remote("Docs/a", [2]), [2]); remote.Add(Fixture.Remote("Docs/b", [4]), [4]); remote.Add(Fixture.Remote("Docs/p", [6]), [6]);
+        await ManifestStore.SaveAsync(workspace, Fixture.Remote("Docs/a", [0]), new FileHashes(1, "old", "OLD-a"), default); // edited locally: Conflict
+        await ManifestStore.SaveAsync(workspace, Fixture.Remote("Docs/p", [0]), p.Hashes, default);                          // the synced bytes: Pristine
+        var service = new DiffService(remote);
+        var first = await service.ScanAsync(Fixture.Site, f.Root, [Fixture.Library], null, default, report: false);
+        Assert.NotNull(first.Installed);
+        var changed = DiffService.LocallyChangedKeys(first.Entries, first.Installed);
+        Assert.Equal(new[] { SafePaths.Key("Docs/a"), SafePaths.Key("Docs/b") }, changed.Order(StringComparer.Ordinal));
+
+        await f.LocalAsync("Docs/a", [2]); // now equals SharePoint
+        await f.LocalAsync("Docs/p", [7]); // now edited locally
+        var partial = await service.CompareFilesAsync(Fixture.Site, f.Root, [Fixture.Library], ["Docs/a", "Docs/p"], default, report: false);
+        var merged = DiffService.MergeLocallyChanged(changed, partial.Entries, DiffService.LocallyChangedKeys(partial.Entries, first.Installed));
+        Assert.Equal(new[] { SafePaths.Key("Docs/b"), SafePaths.Key("Docs/p") }, merged.Order(StringComparer.Ordinal));
+
+        var full = await service.ScanAsync(Fixture.Site, f.Root, [Fixture.Library], null, default, report: false);
+        Assert.Equal(DiffService.LocallyChangedKeys(full.Entries, full.Installed).Order(StringComparer.Ordinal), merged.Order(StringComparer.Ordinal));
+    }
+    [Fact]
     public async Task ScanReadsAFileThatAnotherProgramHasOpenForWriting()
     {
         using var f = new Fixture(); var local = await f.LocalAsync("Docs/open.docx", [1, 2, 3]);

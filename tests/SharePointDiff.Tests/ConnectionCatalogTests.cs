@@ -118,6 +118,31 @@ public sealed class ConnectionCatalogTests : IDisposable
         Assert.Equal("PinnedHistoryMissing", Assert.Throws<OperationException>(() => CatalogStore.Resolve(pin)).Code);
     }
 
+    /// <summary>With the option off there is no pin: the tray must say so, not claim the folder was never compared.</summary>
+    [Fact]
+    public void ResolveWithoutPinIsBackgroundCheckOff() =>
+        Assert.Equal("BackgroundCheckOff", Assert.Throws<OperationException>(() => CatalogStore.Resolve(null)).Code);
+
+    /// <summary>Sync uses the check's target only while the pin is unchanged; GUID case and order do not count as a change.</summary>
+    [Fact]
+    public async Task EnsureSamePinRejectsChangedTarget()
+    {
+        Guid profileId = Guid.Empty;
+        await CatalogStore.EditAsync<ProfileCatalog>(CatalogStore.ProfilesPath, p => profileId = p.Save(Draft).Id);
+        const string a = "AAAAAAAA-1111-1111-1111-111111111111", b = "bbbbbbbb-2222-2222-2222-222222222222";
+        HistoryEntry entry = null!, other = null!;
+        await CatalogStore.EditAsync<ConnectionHistory>(CatalogStore.HistoryPath, h =>
+        {
+            entry = h.Visit(Fixture.Site, dir, profileId, [new(a, "A"), new(b, "B")], [a, b]);
+            other = h.Visit(Fixture.Site + "2", dir, profileId, [new(a, "A")], [a]);
+        });
+        var pin = new BackgroundTarget(entry.Id, [LibrarySelectionStore.Id(a), LibrarySelectionStore.Id(b)]);
+        Assert.Equal(entry.Id, CatalogStore.EnsureSamePin(pin, entry.Id, [b.ToUpperInvariant(), a.ToLowerInvariant()]).Id);
+        Assert.Equal("PinnedTargetChanged", Assert.Throws<OperationException>(() => CatalogStore.EnsureSamePin(pin, other.Id, [a, b])).Code);
+        Assert.Equal("PinnedTargetChanged", Assert.Throws<OperationException>(() => CatalogStore.EnsureSamePin(pin, entry.Id, [a])).Code);
+        Assert.Equal("BackgroundCheckOff", Assert.Throws<OperationException>(() => CatalogStore.EnsureSamePin(null, entry.Id, [a, b])).Code);
+    }
+
     [Fact]
     public async Task PinnedLibrariesOverrideWorkspaceTicksAndMissingStopsBeforeInventory()
     {

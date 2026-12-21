@@ -13,9 +13,14 @@ public static class JsonFiles
         PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter(), new SchemaStorage.MetadataConverter(), new SchemaStorage.ManifestDictionaryConverter() }
     };
+    /// <summary>Same converters, no indentation: for large machine files (manifest, snapshots, delta state, journals) that nobody edits by hand.
+    /// Readers accept both forms, so an older version still reads them.</summary>
+    public static readonly JsonSerializerOptions MachineOptions = new(Options) { WriteIndented = false };
+    /// <summary>UTF-8 files at least this large are parsed from a stream (no whole-file string).</summary>
+    internal const long StreamReadThreshold = 1024 * 1024;
     public static JsonElement Empty => JsonSerializer.SerializeToElement(new Dictionary<string, object>());
     public static JsonElement EmptyArray => JsonSerializer.SerializeToElement(Array.Empty<object>());
-    public static async Task WriteAsync<T>(string path, T value, CancellationToken ct = default)
+    public static async Task WriteAsync<T>(string path, T value, CancellationToken ct = default, bool compact = false)
     {
         using var schemas = SchemaStorage.For(path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -24,7 +29,7 @@ public static class JsonFiles
         {
             await using (var f = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                await JsonSerializer.SerializeAsync(f, value, Options, ct);
+                await JsonSerializer.SerializeAsync(f, value, compact ? MachineOptions : Options, ct);
                 await schemas.PersistAsync(ct);
                 await f.FlushAsync(ct);
                 f.Flush(true);
@@ -36,7 +41,7 @@ public static class JsonFiles
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
     }
     /// <summary>Like <see cref="WriteAsync"/> but never replaces an existing file (IOException instead).</summary>
-    public static async Task WriteNewAsync<T>(string path, T value, CancellationToken ct = default)
+    public static async Task WriteNewAsync<T>(string path, T value, CancellationToken ct = default, bool compact = false)
     {
         using var schemas = SchemaStorage.For(path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -45,7 +50,7 @@ public static class JsonFiles
         {
             await using (var f = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                await JsonSerializer.SerializeAsync(f, value, Options, ct);
+                await JsonSerializer.SerializeAsync(f, value, compact ? MachineOptions : Options, ct);
                 await schemas.PersistAsync(ct);
                 await f.FlushAsync(ct);
                 f.Flush(true);
@@ -60,8 +65,24 @@ public static class JsonFiles
     {
         if (!File.Exists(path)) return default;
         using var schemas = SchemaStorage.For(path);
-        IoMetrics.Add("Metadata.Reads"); IoMetrics.Add("Metadata.ReadBytes", new FileInfo(path).Length);
-        return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options);
+        long length = new FileInfo(path).Length;
+        IoMetrics.Add("Metadata.Reads"); IoMetrics.Add("Metadata.ReadBytes", length);
+        // Small files keep the text path (it also accepts hand-edited UTF-16). A large file read as one string costs
+        // twice its size on the large-object heap plus a 3x transcode buffer, so it is parsed from the stream instead.
+        if (length < StreamReadThreshold) return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.SequentialScan);
+        // A user-supplied file (a saved CLI plan edited in Windows PowerShell) can be UTF-16 or UTF-32: keep the text path for those.
+        // Only real byte-order marks: UTF-32 BE is 00 00 FE FF, so a zero-filled (damaged) file stays on the stream path.
+        Span<byte> bom = stackalloc byte[4];
+        int read = stream.ReadAtLeast(bom, 4, false); stream.Position = 0;
+        if (read >= 2 && (bom[0] == 0xFF && bom[1] == 0xFE || bom[0] == 0xFE && bom[1] == 0xFF) ||
+            read == 4 && bom[0] == 0 && bom[1] == 0 && bom[2] == 0xFE && bom[3] == 0xFF)
+        { stream.Dispose(); return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options); }
+        IoMetrics.Add("Metadata.StreamReads");
+        // Decode like File.ReadAllText on the small path: invalid UTF-8 becomes U+FFFD now, instead of staying raw inside
+        // JsonElements where a later GetString()/ToString() throws InvalidOperationException (a programming fault).
+        using var utf8 = Encoding.CreateTranscodingStream(stream, Encoding.UTF8, Encoding.UTF8, leaveOpen: true);
+        return JsonSerializer.Deserialize<T>(utf8, Options);
     }
     public static string StableId(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant()[..16];
     public static string Cell(object? value)

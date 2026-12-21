@@ -58,6 +58,15 @@ internal static class HistorySmoke
             dialog.ShowDialog();
             if (failure != null) throw new InvalidOperationException("History window check failed.", failure);
             results["CompareEnabledAfterOpen"] = vm.ScanCommand.CanExecute(null);
+            // Settings → Technical information on a real (not demo) window: one instance, live samples, no file or network access
+            // (the script compares the catalogs folder before and after; the HTTP counter below covers the network).
+            var info = window.ShowTechnicalInfo();
+            if (!ReferenceEquals(info, window.ShowTechnicalInfo())) throw new InvalidOperationException("A second technical window opened.");
+            await Task.Delay(1300);
+            results["TechnicalInfoTicks"] = info.Model.Ticks;
+            if (info.Model.Ticks < 1 || info.Model.Sections.Count == 0) throw new InvalidOperationException("Technical information did not refresh.");
+            info.Close();
+            if (!info.Model.Disposed) throw new InvalidOperationException("Technical information kept sampling after it closed.");
             if (File.Exists(Path.Combine(output, "exercise-profile-save")))
             {
                 // The harness holds the same lock while the desktop and CLI queue their writes.

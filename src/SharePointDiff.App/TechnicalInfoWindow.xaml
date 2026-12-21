@@ -1,0 +1,46 @@
+<Window x:Class="SharePointDiff.App.TechnicalInfoWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="{Binding L[TechnicalInfo]}" Width="680" Height="720" MinWidth="480" MinHeight="420"
+ WindowStartupLocation="CenterOwner" Background="#F5F7FA" UseLayoutRounding="True" ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
+ <Grid Margin="20">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <StackPanel Margin="0,0,0,12">
+   <TextBlock Text="{Binding L[TechnicalInfo]}" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,6"/>
+   <TextBlock Text="{Binding L[TechnicalInfoHint]}" Style="{StaticResource Caption}" FontSize="12"/>
+  </StackPanel>
+  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+   <ItemsControl x:Name="SectionList" ItemsSource="{Binding Sections}">
+    <ItemsControl.ItemTemplate>
+     <DataTemplate>
+      <Border Style="{StaticResource Card}" Margin="0,0,0,10" Padding="14,10">
+       <StackPanel>
+        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,6"/>
+        <ItemsControl ItemsSource="{Binding Rows}">
+         <ItemsControl.ItemTemplate>
+          <DataTemplate>
+           <Grid Margin="0,3">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Label}" Foreground="#52657B" FontSize="12" TextWrapping="Wrap" Margin="0,0,12,0"/>
+            <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12" TextWrapping="Wrap"/>
+           </Grid>
+          </DataTemplate>
+         </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding Note}" Foreground="#52657B" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0">
+         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Note}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+        </TextBlock>
+       </StackPanel>
+      </Border>
+     </DataTemplate>
+    </ItemsControl.ItemTemplate>
+   </ItemsControl>
+  </ScrollViewer>
+  <WrapPanel Grid.Row="2" Margin="0,12,0,0">
+   <Button Content="{Binding L[TechCopy]}" Command="{Binding CopyCommand}" Style="{StaticResource PrimaryButton}"/>
+   <Button Content="{Binding L[TechRefresh]}" Command="{Binding RefreshCommand}"/>
+   <Button Content="{Binding L[Close]}" IsCancel="True" Click="CloseWindow"/>
+   <TextBlock Text="{Binding CopyStatus}" Foreground="#52657B" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+  </WrapPanel>
+ </Grid>
+</Window>

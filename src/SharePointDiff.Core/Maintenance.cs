@@ -42,7 +42,17 @@ public static class LibrarySelectionStore
     public static LibrarySelection? Read(string dataRoot)
     {
         string path = Path.Combine(dataRoot, FileName);
-        try { return JsonFiles.Read<LibrarySelection>(path); }
+        try
+        {
+            // Only Merge writes this file (atomically, never deleted), so a file that parses to null, a null list or a blank ID is damaged:
+            // it would crash Merge, CheckAsync and the CLI, or read as "no selection" and widen the CLI to every library.
+            bool exists = File.Exists(path);
+            var selection = JsonFiles.Read<LibrarySelection>(path);
+            if (selection == null ? exists : selection.Known == null || selection.Included == null ||
+                selection.Known.Concat(selection.Included).Any(string.IsNullOrWhiteSpace))
+                throw new JsonException("Invalid library selection.");
+            return selection;
+        }
         // A damaged file is repaired by the next Compare; until then the agent is simply not ready.
         catch (JsonException ex) { throw new OperationException("AgentNotReady", path, ex); }
     }
@@ -192,7 +202,8 @@ public static class Retention
         if (scan.Libraries == null) return "scan without library list";
         if (!Directory.Exists(workspace.CacheRoot)) return null;
         IReadOnlyDictionary<string, InstalledRecord>? records;
-        try { records = installed ?? JsonFiles.Read<Dictionary<string, InstalledRecord>>(manifest); } catch (JsonException) { return "manifest unreadable"; }
+        try { records = installed ?? ManifestSession.Load(workspace).Records; }
+        catch (Exception ex) when (ex is JsonException or OperationException { Code: "MetadataStoreCorrupt" }) { return "manifest unreadable"; }
         // Live: installed versions (offline restore) and everything the scan saw on SharePoint.
         var live = (records?.Values ?? []).Select(r => r.Remote).Concat(scan.Entries.Where(e => e.Remote != null).Select(e => e.Remote!))
             .Select(r => Path.GetFileName(workspace.CachePath(r))[..16]).ToHashSet(StringComparer.Ordinal);

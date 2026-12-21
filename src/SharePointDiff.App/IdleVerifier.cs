@@ -24,6 +24,8 @@ internal sealed class IdleVerifier : IDisposable
         timer = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, Tick, app.Dispatcher);
     }
     public void Resume() { stopped = false; LastError = null; Changed?.Invoke(); }
+    /// <summary>A Compare finished after this report: the message asking for it is answered.</summary>
+    public void Acknowledge(OperationIssue issue) { if (ReferenceEquals(LastError, issue)) { LastError = null; Changed?.Invoke(); } }
     public async Task PauseAsync(bool user = false)
     {
         if (user) stopped = true;

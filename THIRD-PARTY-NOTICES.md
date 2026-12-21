@@ -32,7 +32,7 @@ SOFTWARE.
 
 ## .NET runtime and Windows Desktop runtime
 
-.NET 10 runtime and Windows Desktop runtime — https://github.com/dotnet/runtime and https://github.com/dotnet/wpf
+.NET 10 runtime and Windows Desktop runtime (WPF and Windows Forms) — https://github.com/dotnet/runtime, https://github.com/dotnet/wpf and https://github.com/dotnet/winforms
 
 The MIT License (MIT)
 

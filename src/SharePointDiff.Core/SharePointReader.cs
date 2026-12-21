@@ -222,7 +222,8 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
     {
         var fields = new Dictionary<string, JsonElement>();
         foreach (var p in item.EnumerateObject()) if (p.Name != "FieldValuesAsText" && !p.Name.StartsWith("odata.") && !p.Name.StartsWith('@')) fields[p.Name] = p.Value.Clone();
-        JsonElement display = item.TryGetProperty("FieldValuesAsText", out var text) ? text.Clone() : JsonFiles.Empty;
+        // A real copy: Clone() of an element of a parsed page returns the same element, so every file would keep its whole REST page alive.
+        JsonElement display = item.TryGetProperty("FieldValuesAsText", out var text) ? JsonSerializer.SerializeToElement(text) : JsonFiles.Empty;
         var rawFields = JsonSerializer.SerializeToElement(fields);
         var missing = new List<string>();
         foreach (var column in schema.EnumerateArray())
@@ -231,7 +232,7 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
             if (column.GetProperty("Hidden").GetBoolean() || column.GetProperty("ReadOnlyField").GetBoolean() || column.GetProperty("FromBaseType").GetBoolean()) continue;
             if (!MetadataFields.TryGet(rawFields, column, out _) && !MetadataFields.TryGet(display, column, out _)) missing.Add(n);
         }
-        return new(JsonSerializer.SerializeToElement(fields), display, schema, missing.Count == 0, missing.Count == 0 ? null : string.Join(", ", missing));
+        return new(rawFields, display, schema, missing.Count == 0, missing.Count == 0 ? null : string.Join(", ", missing));
     }
     private static RemoteFile ToFile(string site, string lib, string drive, string path, JsonElement item, MetadataSnapshot meta)
     {
@@ -240,7 +241,8 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
         string listItem = item.TryGetProperty("sharepointIds", out var ids) ? Text(ids, "listItemId") ?? "" : "";
         return new(site, lib, drive, Text(item, "id")!, listItem, path, Text(item, "name")!, item.GetProperty("size").GetInt64(), hash,
             Text(item, "eTag") ?? "", DateTimeOffset.Parse(Text(item, "createdDateTime")!), DateTimeOffset.Parse(Text(item, "lastModifiedDateTime")!),
-            Text(item, "webUrl") ?? "", item.Clone(), meta);
+            // A real copy: elements of a parsed page are not copied by Clone(), so every file would keep its whole Graph page alive.
+            Text(item, "webUrl") ?? "", JsonSerializer.SerializeToElement(item), meta);
     }
     private const string Selection = "id,name,size,file,folder,parentReference,webUrl,lastModifiedDateTime,createdDateTime,deleted,root,eTag,sharepointIds,createdBy,lastModifiedBy";
     public async Task<RemoteInventory> GetInventoryAsync(string siteUrl, IReadOnlyList<LibraryInfo> libraries, IProgress<OperationProgress>? progress, CancellationToken ct)
@@ -599,7 +601,8 @@ public sealed partial class SharePointReader : IRemoteReader, IDisposable
     {
         public FileStream Output { get; }
         public HashAccumulator Hashes { get; private set; } = new();
-        public DownloadWriter(string path) => Output = new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        // 64 KB stays below the large-object heap; network reads arrive in small chunks, so some buffering is still useful.
+        public DownloadWriter(string path) => Output = new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
         public async Task InitializeAsync(long offset, CancellationToken ct)
         {
             Hashes.Dispose(); Hashes = new(); Output.SetLength(offset); Output.Position = 0;

@@ -14,6 +14,17 @@
       <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="Foreground" Value="White" />
         <Setter Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="FontWeight" Value="SemiBold" />
+        <!-- The implicit TextBlock style above reaches the label the button generates and paints it Ink (dark on teal, hard to read).
+             A value set in the content template outranks that style: white on teal, Ink on the grey disabled button and on the
+             light hover and pressed backgrounds the Button template paints over the teal (#BEE6FD, #C4E5F6). -->
+        <Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+          <TextBlock x:Name="Label" Text="{Binding}" Foreground="White" />
+          <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsEnabled,RelativeSource={RelativeSource AncestorType=Button}}" Value="False"><Setter TargetName="Label" Property="Foreground" Value="{StaticResource Ink}" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsMouseOver,RelativeSource={RelativeSource AncestorType=Button}}" Value="True"><Setter TargetName="Label" Property="Foreground" Value="{StaticResource Ink}" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsPressed,RelativeSource={RelativeSource AncestorType=Button}}" Value="True"><Setter TargetName="Label" Property="Foreground" Value="{StaticResource Ink}" /></DataTrigger>
+          </DataTemplate.Triggers>
+        </DataTemplate></Setter.Value></Setter>
       </Style>
       <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Setter Property="Padding" Value="10,8" /><Setter Property="MinHeight" Value="40" /></Style>
       <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}"><Setter Property="MinHeight" Value="40" /><Setter Property="Padding" Value="10,7" /></Style>

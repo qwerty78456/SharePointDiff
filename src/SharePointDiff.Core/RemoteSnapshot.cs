@@ -13,7 +13,7 @@ internal static class RemoteSnapshot
         if (readAll || inventory.SnapshotChanged || inventory.SnapshotFingerprint is not { } fingerprint ||
             !string.Equals(await ReadFingerprintAsync(path, ct), fingerprint, StringComparison.Ordinal))
         {
-            await JsonFiles.WriteAsync(path, inventory, ct);
+            await JsonFiles.WriteAsync(path, inventory, ct, compact: true);
             IoMetrics.Add("Remote.SnapshotWrites");
         }
     }
@@ -40,8 +40,8 @@ internal static class RemoteSnapshot
         var reader = new Utf8JsonReader(header, isFinalBlock: false, state: default);
         if (reader.Read() && reader.TokenType == JsonTokenType.StartObject &&
             reader.Read() && reader.TokenType == JsonTokenType.PropertyName && reader.ValueTextEquals("SnapshotFingerprint"u8) &&
-            reader.Read() && reader.TokenType == JsonTokenType.String)
-        {
+            reader.Read() && reader.TokenType == JsonTokenType.String && System.Text.Unicode.Utf8.IsValid(reader.ValueSpan))
+        { // a damaged byte is "no fingerprint" (rewrite), not an InvalidOperationException from GetString
             string? value = reader.GetString();
             if (reader.Read() && reader.TokenType == JsonTokenType.PropertyName && reader.ValueTextEquals("Files"u8) &&
                 reader.Read() && reader.TokenType == JsonTokenType.StartArray)

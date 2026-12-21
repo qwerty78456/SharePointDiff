@@ -2,6 +2,12 @@
 
 > Historical design record for v1.1.0, dated 2026-11-09. For current behavior, refer to the [user guide](../../README.md) and [release history](../../CHANGELOG.md). Use synthetic tenant names and paths in examples.
 >
+> **Superseded since v1.1.0 (note added 2026-12-16):**
+> - 1.2.0: scans reuse saved NTFS-identity hashes and delta state, and the manifest is checkpointed from per-file commit journals. The network probe checks only the local interface state; it no longer calls `login.microsoftonline.com`.
+> - 1.3.2: a local file whose SharePoint copy has no hash is always `Unverified`. It is never part of Sync, even when the sizes differ (this replaces the NoHash rule in §1 and finding S13).
+> - 1.4.0: the agent checks the connection and library IDs pinned when the option was turned on, not the selection of the last Compare. Settings are split into `preferences.json`, `profiles.json` and `history.json`. The EXE bundles the .NET 10 Desktop Runtime.
+> - 1.4.1: the agent drops a pending plan on `LibraryFolderCollision` or `LibraryMappingsInvalid`.
+>
 > **Decisions made after this document was written (they override it):**
 > - Section C question 1 (reverts): keep decision 3. One-click Sync also replaces files that were only edited locally; their backups are kept forever.
 > - Section C question 2 (new libraries): keep the default. Libraries added after the last Compare are excluded from the logon check and reported on the card.

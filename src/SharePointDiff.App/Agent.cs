@@ -229,7 +229,7 @@ internal sealed class TrayAgent : IDisposable
     }
     private void EnsureSession()
     {
-        settings = SettingsStore.LoadExisting() ?? throw new OperationException("AgentNotReady", SettingsStore.PathName);
+        settings = SettingsStore.LoadExisting() ?? throw new OperationException("BackgroundCheckOff", SettingsStore.PathName);
         L.Switch(settings.Language);
         var (entry, profile) = CatalogStore.Resolve(settings.Target);
         targetEntry = entry;
@@ -245,7 +245,7 @@ internal sealed class TrayAgent : IDisposable
             if ((app as App)?.IdleChecks is { } idle) await idle.PauseAsync();
             EnsureSession();
             var runner = new AgentCheckRunner(reader!, new NetworkAvailabilityProbe(), TimeProvider.System);
-            var currentSettings = settings ?? throw new OperationException("AgentNotReady", SettingsStore.PathName);
+            var currentSettings = settings!; // assigned by EnsureSession
             var progress = Progress(); string site = targetEntry!.Site, root = targetEntry.Root;
             SetTooltip(L["TrayCheckingStart"]);
             // Background priority only while nobody is working in the main window.
@@ -326,10 +326,7 @@ internal sealed class TrayAgent : IDisposable
         try
         {
             if ((app as App)?.IdleChecks is { } idle) await idle.PauseAsync();
-            var pin = SettingsStore.LoadExisting()?.Target;
-            var (entry, _) = CatalogStore.Resolve(pin);
-            if (entry.Id != targetEntry?.Id || !pin!.LibraryIds.ToHashSet().SetEquals(outcome.Libraries.Select(l => LibrarySelectionStore.Id(l.Id))))
-                throw new OperationException("AgentNotReady", SettingsStore.PathName);
+            CatalogStore.EnsureSamePin(SettingsStore.LoadExisting()?.Target, targetEntry?.Id, outcome.Libraries.Select(l => l.Id));
             var plan = DiffService.SyncAll(outcome.Scan.Entries);
             await ReportWriter.WriteScanAsync(new Workspace(outcome.Scan.SiteUrl, outcome.Scan.LocalRoot), outcome.Scan, token);
             Card?.ShowProgress(); SetTooltip(L["TraySyncing"]);

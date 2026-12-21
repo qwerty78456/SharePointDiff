@@ -2,7 +2,13 @@
 
 **Ngày rà soát** 15/12/2026 · **Nhánh** `main` · **Commit** `4c64d6ba40035d841f33366f78ae35ff2c43d814`
 
-> Báo cáo này ghi lại trạng thái 1.4.0 tại commit trên. Hai lỗi ở mục 6.1–6.2 đã được sửa trong 1.4.1. Số dòng và cách xử lý tạm thời trong báo cáo áp dụng cho mã ở thời điểm rà soát. [Ghi chú phát hành 1.4.1](releases/v1.4.1.md)
+> Báo cáo này ghi lại trạng thái 1.4.0 tại commit trên. Số dòng và cách xử lý tạm thời trong báo cáo áp dụng cho mã ở thời điểm rà soát. [Ghi chú phát hành 1.4.1](releases/v1.4.1.md)
+>
+> **Tình trạng đối chiếu với mã 1.4.1 (cập nhật 16/12/2026):**
+> - Mục 6.1 và 6.2: đã sửa trong 1.4.1, có kiểm thử hồi quy (việc số 1 ở mục 7).
+> - Mục 6.3 (bộ lọc “Đã sửa trên máy”, việc số 2): chưa sửa trong 1.4.1; **đã sửa trong 1.5.0** (cập nhật 21/12/2026). Kiểm thử: `TargetedCompareReclassifiesLikeAFullScan` và bước `RecheckLeavesLocallyChanged` của smoke khay.
+> - Việc số 3 (CI cho pull request) và số 5 (tách tệp lớn): chưa làm.
+> - Việc số 4 (mẫu cấu hình): README đã ghi rõ `settings.example.json` là mẫu đời cũ. Chưa có ví dụ cho `preferences.json`, `profiles.json` và `history.json`.
 
 ## 1. Kết luận và quyết định đề xuất
 

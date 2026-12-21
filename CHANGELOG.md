@@ -6,6 +6,7 @@ Each version has Vietnamese and English notes. Downloads and SHA-256 checksums a
 
 | Phiên bản / Version | Thay đổi chính / Highlights |
 |---|---|
+| [1.5.0](docs/releases/v1.5.0.md) | Giảm mạnh RAM và ghi đĩa khi đồng bộ lớn, thêm cửa sổ Thông số kỹ thuật, sửa sắp xếp dung lượng, bộ lọc Đã sửa trên máy và cách báo dữ liệu đã lưu bị hỏng. Much lower memory use and disk writes on large syncs, a technical information window, and fixes to size sorting, the Locally changed filter and how damaged saved data is reported. |
 | [1.4.1](docs/releases/v1.4.1.md) | Giữ ánh xạ thư viện và tự phục hồi bản kiểm kê sau lỗi ghi. Preserve library mappings and repair stale inventory on the next compare. |
 | [1.4.0](docs/releases/v1.4.0.md) | Lịch sử kết nối, nhóm thư viện và EXE Windows độc lập. Connection history, library groups and a standalone Windows EXE. |
 | [1.3.2](docs/releases/v1.3.2.md) | Kiểm tra dung lượng tải và so sánh riêng từng tệp. Download size validation and targeted comparison. |

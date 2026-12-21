@@ -1,5 +1,71 @@
 # Verification / Báo cáo kiểm chứng
 
+## 1.5.0 — Bộ nhớ, sắp xếp và thông số kỹ thuật / Memory, sorting and technical information
+
+- **Build và kiểm thử.** Bản Release có 0 lỗi và 0 cảnh báo. Cả 549 ca kiểm thử tự động đều đạt, hai lần liền (251 ca của 1.4.1 và 298 ca mới).
+- **Ca mới.** Gồm:
+  - manifest đọc và ghi theo luồng; lịch ghi lại manifest (không ghi trước 60 giây hoặc 2.000 tệp); phục hồi sau sự cố giữa hai lần ghi;
+  - manifest, nhật ký và bộ đếm bị hỏng (cắt cụt, rỗng, toàn byte 0, bản ghi `null`, định dạng mới hơn) báo `MetadataStoreCorrupt` và không bị ghi đè;
+  - phân loại **Đã sửa trên máy** bằng dữ liệu tóm tắt của lần quét cho kết quả giống hệt cách 1.4.1 đọc lại manifest, kể cả tên tệp khác hoa thường hoặc dạng Unicode;
+  - mọi tệp JSON đọc giống nhau ở hai phía ngưỡng 1 MiB, với mọi kiểu mã hoá có BOM và cả byte UTF-8 hỏng;
+  - định dạng đầu ra JSON của CLI không đổi; kế hoạch đã lưu lớn hơn 1 MiB; `library-selection.json` hỏng; lời giải thích cho mọi mã lỗi CLI có thể in ra;
+  - hai mã lỗi mới của khay, tệp tài nguyên trung tính, phiên bản trong `app.manifest`.
+- **Smoke Windows.** `Smoke.ps1` (cửa sổ chính, khay, hai lượt lỗi có chủ đích, không tạo cấu hình, không đổi gì ngoài `tmp\`), `CliSmoke.ps1` (14 bước) và `HistorySmoke.ps1` (6 trạng thái danh mục, cửa sổ Thông số kỹ thuật, lưu hồ sơ đồng thời) đều đạt trên bản publish một tệp. Smoke giao diện nay kiểm tra thêm: sắp xếp cột dung lượng theo byte, chân cửa sổ đã chuyển vào **Cài đặt**, cửa sổ Thông số kỹ thuật (một bản, tự cập nhật, mở lại khi đang thu nhỏ), định dạng số theo ngôn ngữ và độ tương phản của nút chính khi rê chuột và nhấn.
+- **Đo bộ nhớ.** Manifest giả lập 26.000 bản ghi, 376,2 MB theo định dạng 1.4.1 (cỡ bằng manifest thật của một thư viện khoảng 30.000 tệp). Mỗi phép đo chạy trong một tiến trình riêng:
+
+  | Thao tác | 1.4.1: RAM riêng lúc đỉnh | 1.5.0: RAM riêng lúc đỉnh | Ghi chú |
+  |---|---|---|---|
+  | Nạp manifest | 3.321 MB | 618 MB | cấp phát 3.777 MB so với 538 MB |
+  | Nạp, sửa một bản ghi, ghi lại | 3.355 MB | 614 MB | tệp ghi ra 376,2 MB so với 286,5 MB |
+  | Thực hiện mô phỏng 400 tệp | 5.843 MB | 620 MB | ghi manifest 8 lần (3.042 MB) so với 1 lần (296 MB) |
+
+- **Tương thích hai chiều.** 1.4.1 và 1.5.0 đọc manifest do bản kia ghi với nội dung trùng khớp. Sau khi một bản bị ngắt giữa lượt Thực hiện, bản kia phát lại nhật ký và cho cùng kết quả.
+- **Kiểm thử đối kháng.** Năm nhóm kiểm thử độc lập tìm ra và đã sửa:
+  - nút chính khó đọc khi rê chuột;
+  - byte UTF-8 hỏng trong tệp lớn gây lỗi lập trình ở lần So sánh sau;
+  - bản ghi `null` trong manifest;
+  - cửa sổ Thông số kỹ thuật không mở lại khi đang thu nhỏ.
+
+  Cũng đã sửa vài lỗi có từ trước:
+  - manifest hoặc nhật ký hỏng gây lỗi lập trình;
+  - `library-selection.json` có ID `null` gây lỗi lập trình và làm CLI tải cả thư viện không được chọn;
+  - CLI thiếu lời giải thích cho 17 mã lỗi;
+  - một lần ghi manifest thất bại chặn ghi nhật ký của tệp đã cài xong.
+- **Phạm vi.** Chưa kiểm thử trên tenant SharePoint thực tế và chưa đo RAM trên thư mục thật.
+
+- **Build and tests.** The Release build had zero errors and warnings. All 549 automated tests passed twice in a row (the 251 of 1.4.1 plus 298 new ones).
+- **New cases.** They cover:
+  - streamed manifest reads and writes; the checkpoint schedule (no rewrite before 60 seconds or 2,000 files); recovery after a crash between checkpoints;
+  - damaged manifests, journals and counters (truncated, empty, zero-filled, a `null` record, a newer format) reporting `MetadataStoreCorrupt` and never being overwritten;
+  - **Locally changed** classified from the scan's digest exactly as 1.4.1 did by reloading the manifest, including paths that differ by case or Unicode form;
+  - every JSON file reading the same on both sides of the 1 MiB threshold, in every encoding with a byte-order mark and with invalid UTF-8 bytes;
+  - an unchanged CLI JSON output contract; saved plans above 1 MiB; a damaged `library-selection.json`; an explanation for every error code the CLI can print;
+  - the two new tray error codes, the neutral resources and the `app.manifest` version.
+- **Windows smoke suites.** `Smoke.ps1` (main window, tray, two deliberate faults, no settings created, nothing outside `tmp\` changed), `CliSmoke.ps1` (14 steps) and `HistorySmoke.ps1` (6 catalog states, the technical information window, concurrent profile saves) passed on the single-file publish. The UI smoke now also checks: size columns sorting by bytes, the footer moved under **Settings**, the technical information window (one instance, live refresh, restored when minimized), numbers formatted in the UI language, and the contrast of primary buttons on hover and press.
+- **Memory measurement.** A synthetic manifest of 26,000 records and 376.2 MB in the 1.4.1 format (the size of the real manifest for a library of about 30,000 files). Each measurement ran in its own process:
+
+  | Operation | 1.4.1 peak private memory | 1.5.0 peak private memory | Notes |
+  |---|---|---|---|
+  | Load the manifest | 3,321 MB | 618 MB | 3,777 MB allocated against 538 MB |
+  | Load, change one record, write back | 3,355 MB | 614 MB | file written 376.2 MB against 286.5 MB |
+  | Simulated 400-file Apply | 5,843 MB | 620 MB | manifest written 8 times (3,042 MB) against once (296 MB) |
+
+- **Two-way compatibility.** 1.4.1 and 1.5.0 read each other's manifests with identical content. After either version was stopped in the middle of an Apply, the other replayed its journals and produced the same result.
+- **Adversarial testing.** Five independent testing passes found these, now fixed:
+  - primary buttons hard to read on hover;
+  - an invalid UTF-8 byte in a large file causing a programming fault at the next Compare;
+  - a `null` record in the manifest;
+  - the technical information window not coming back when minimized.
+
+  Some older defects were fixed too:
+  - a damaged manifest or journal causing a programming fault;
+  - a `library-selection.json` with `null` IDs causing a programming fault and widening a CLI apply to unselected libraries;
+  - 17 CLI error codes without an explanation;
+  - one failed manifest checkpoint blocking the journal of a file that was already installed.
+- **Scope.** Not yet tested on a live SharePoint tenant, and memory has not been measured on a real mirror.
+
+[Ghi chú phát hành / Release notes](releases/v1.5.0.md)
+
 ## 1.4.1 — Ánh xạ thư viện và bản kiểm kê / Library mappings and inventory
 
 - **Build và kiểm thử.** Bản Release có 0 lỗi và 0 cảnh báo. Cả 251 ca kiểm thử tự động và ba nhóm smoke test CLI, lịch sử và giao diện Windows/khay đều đạt. Kiểm thử ánh xạ bao phủ thư viện tạm vắng, đổi tên, xung đột tên thư mục, cảnh báo từ dữ liệu lịch sử và hủy kế hoạch đang chờ ở khay.
@@ -151,15 +217,19 @@ Phần ngắt luồng đọc là lỗi được tạo có chủ đích trên k�
 - Viết lại các nhãn và thông báo tiếng Việt thường gặp; phần thông báo dài có thể cuộn để đọc hết.
 - **138/138 kiểm thử tự động đạt**; bốn lượt kiểm tra giao diện/lỗi có chủ đích đạt. Kiểm tra thêm thông báo quyền bằng cả Việt–Anh, nội dung không bị cắt và không tạo cấu hình hoặc thông tin đăng nhập thật trong chế độ thử.
 
-Live v1.1.0 testing used the actual release executable, an isolated mirror and real Microsoft sign-in. Inventory, selected download, same-size local edits, verified backups, local/cache reuse, read-only background checks and an intentional read interruption with a real HTTP 206 response were exercised. The current registration has FullControl; persistence remained disabled. Actual Windows sign-out/sign-in and live version-retention pruning were not exercised. v1.1.1 fixes the permission explanation and switching the language of an existing error; the automated suite now has 138 passing tests.
+Live v1.1.0 testing used the actual release executable, an isolated mirror and real Microsoft sign-in. Inventory, selected download, same-size local edits, verified backups, local/cache reuse, read-only background checks and an intentional read interruption with a real HTTP 206 response were exercised. The current registration has FullControl; persistence remained disabled. Actual Windows sign-out/sign-in and live version-retention pruning were not exercised. v1.1.1 fixes the permission explanation and switching the language of an existing error; the v1.1.1 automated suite had 138 passing tests.
 
 Private evidence remains outside tracked source. No customer host, file inventory, Entra IDs or token values are included here.
 
-## Báo cáo tự động trước đó của v1.1.0
+## Báo cáo tự động của v1.1.0 (lưu trữ) / v1.1.0 automated report (archived)
+
+> Ba mục dưới đây là hồ sơ của v1.1.0. Từ 1.4.0, EXE đã kèm .NET 10 Desktop Runtime. Kết quả, phạm vi và giới hạn của các bản sau nằm ở những mục phía trên.
+>
+> The three sections below are the v1.1.0 record. Since 1.4.0 the EXE bundles the .NET 10 Desktop Runtime. Results, coverage and limits for later versions are in the sections above.
 
 Ngày kiểm tra / Verification date: **2026-11-09** (v1.1.0), Windows x64, .NET SDK **10.0.302**.
 
-## Kết quả / Results
+### Kết quả v1.1.0 / v1.1.0 results
 
 | Hạng mục / Check | Kết quả / Result |
 |---|---|
@@ -173,13 +243,13 @@ Ngày kiểm tra / Verification date: **2026-11-09** (v1.1.0), Windows x64, .NET
 | Select visible | **5 ms** during the measured run; 2,000 eligible rows selected |
 | Replace-all scope | 1,000 differences remain in the plan when the filter displays one row |
 | Live SharePoint (v1.0.0, 2026-11-04) | Read-only inventory of **12 libraries**; document library **134 files / 79 folders**; complete metadata; **0 content downloads, 0 remote writes** |
-| Live end-to-end on the TEST site (v1.1.0) | **Not run yet**: it needs an interactive Microsoft sign-in and Windows sign-out/sign-in |
+| Live end-to-end on the TEST site (v1.1.0) | **Not run as of 2026-11-09.** Partly covered later by the live test of 12–13 November 2026 above (sign-in, download, replacement, agent check). Windows sign-out/sign-in is still untested |
 
 Ảnh do smoke chụp trong phiên tự động của lần kiểm chứng này ra trắng (giới hạn chụp VisualBrush khi không có desktop tương tác; bản v1.0 cũng vậy trong cùng phiên). Các kiểm tra bố cục bằng JSON vẫn chạy và đạt. Cần tự xem thẻ thông báo bằng `SharePointDiff.exe --demo --agent`.
 
 Smoke screenshots taken in this automated session came out blank (a VisualBrush capture limit without an interactive desktop; v1.0 behaves the same in that session). The layout checks in JSON ran and passed. Look at the card yourself with `SharePointDiff.exe --demo --agent`.
 
-## Phạm vi kiểm thử / Test coverage
+### Phạm vi kiểm thử v1.1.0 / v1.1.0 test coverage
 
 - QuickXorHash against an independent reference, empty files, block boundaries and multiple blocks.
 - Vietnamese/Chinese Unicode paths, case-insensitive matching, path traversal/collisions and reuse of matching local bytes.
@@ -223,11 +293,15 @@ Smoke screenshots taken in this automated session came out blank (a VisualBrush 
   - **Resource keys:** every error code and every referenced key exists in all three resource files.
 - Resource-key/format parity between Vietnamese and English; synthetic WPF rendering and selection checks.
 
-## Giới hạn kiểm chứng / Verification limits
+### Giới hạn kiểm chứng v1.1.0 / v1.1.0 verification limits
 
 Kiểm thử ghi đè, xoay vòng và phục hồi dùng thư mục thử biệt lập cùng HTTP giả lập. Lần tích hợp site thật (v1.0.0) chỉ đọc danh sách và metadata. Kiểm thử E2E thủ công của v1.1.0 trên site TEST (đăng nhập, đăng xuất/đăng nhập Windows, mạng chập chờn, Task Manager) chưa được thực hiện; thời gian kiểm tra khi đăng nhập trên thư mục thật chưa được đo. Hãy chạy kịch bản E2E và thử trên bản sao thư mục trước khi bật cho một bộ tài liệu mới.
 
+> **Cập nhật:** đoạn trên là trạng thái ngày 09/11/2026. Sau đó đã thử trên site thật với v1.1.0 (12–13/11), lõi 1.2.0 (13/11) và 1.3.2: đăng nhập, tải tệp, thay tệp có sao lưu và tải tiếp bằng Range. Vẫn chưa thử: đăng xuất/đăng nhập Windows, rút mạng vật lý, dọn bản sao lưu trên site thật, thời gian kiểm tra trên thư mục thật và bản vá 1.4.1 trên tenant thật.
+
 Replacement, retention and recovery tests use isolated temporary folders and simulated HTTP responses. The live integration (v1.0.0) only read inventory and metadata. The manual v1.1.0 end-to-end script on the TEST site has not been run yet: interactive sign-in, Windows sign-out/sign-in, unreliable network, Task Manager. The logon-check duration on a real mirror has not been measured. Run the end-to-end script and try a copy of the folder before enabling the agent for a new document set.
+
+> **Update:** the paragraph above reflects 2026-11-09. Live tests followed with v1.1.0 (12–13 November), the 1.2.0 core (13 November) and 1.3.2. They covered sign-in, downloads, replacement with backup and Range resume. Still untested: Windows sign-out/sign-in, physical network loss, backup pruning on a live site, the check duration on a real mirror, and the 1.4.1 patch on a live tenant.
 
 Ảnh thử được dựng ở hệ số 100%, 150% và 200%; đây không thay thế việc kiểm tra chuyển cửa sổ giữa nhiều màn hình có DPI khác nhau. Thời gian đo phụ thuộc phần cứng và tải hệ thống.
 
