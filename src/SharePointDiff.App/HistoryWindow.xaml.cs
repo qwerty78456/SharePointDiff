@@ -31,7 +31,7 @@ public partial class HistoryWindow : Window
         Problems.Children.Clear();
         foreach (var issue in vm.CatalogIssues)
         {
-            Problems.Children.Add(new TextBlock { Text = issue.ItemPath + Environment.NewLine + issue.GetBaseException().Message, TextWrapping = TextWrapping.Wrap });
+            Problems.Children.Add(new TextBlock { Text = vm.IssueText(issue), TextWrapping = TextWrapping.Wrap });
             if (issue.InnerException is JsonException)
             {
                 var button = new Button { Content = L.Format("RepairCatalog", Path.GetFileName(issue.ItemPath)), HorizontalAlignment = HorizontalAlignment.Left };
@@ -41,6 +41,7 @@ public partial class HistoryWindow : Window
                     if (!Confirm(L.Format("ConfirmRepair", path))) return;
                     string? backup = path == CatalogStore.ProfilesPath ? await CatalogStore.RecoverAsync<ProfileCatalog>(path)
                         : path == CatalogStore.HistoryPath ? await CatalogStore.RecoverAsync<ConnectionHistory>(path)
+                        : path == CatalogStore.SkipFoldersPath ? await CatalogStore.RecoverAsync<SkipFolderSettings>(path)
                         : await CatalogStore.RecoverAsync<Preferences>(path);
                     vm.ReloadCatalogs();
                     if (backup != null) MessageBox.Show(this, L.Format("CatalogBackup", backup), Title);
@@ -98,8 +99,8 @@ public partial class HistoryWindow : Window
         catch (Exception ex) when (ex is OperationException or IOException or UnauthorizedAccessException)
         {
             var op = ex as OperationException;
-            MessageBox.Show(this, L["Error" + (op?.Code ?? "FileIoError")] + Environment.NewLine +
-                op?.ItemPath + Environment.NewLine + ex.GetBaseException().Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            MainViewModel.SaveLog(L, ex, Title, op?.ItemPath); // the message box has no room for technical details
+            MessageBox.Show(this, L["Error" + (op?.Code ?? "FileIoError")] + Environment.NewLine + op?.ItemPath, Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { IsEnabled = true; }
     }

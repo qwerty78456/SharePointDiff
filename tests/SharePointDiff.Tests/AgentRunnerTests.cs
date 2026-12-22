@@ -105,6 +105,20 @@ public sealed class AgentRunnerTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => new AgentCheckRunner(new FakeRemote { LibrariesFault = new InvalidOperationException("deliberate programming fault") }, online, time)
             .RunAsync(Fixture.Site, f.Root, false, null, default));
     }
+    [Fact]
+    public async Task OnlySkippedDifferencesAreUpToDateButIssuesInsideStillCount()
+    {
+        using var f = new Fixture(); await SelectAsync(f); var time = new SteppingTime();
+        var remote = new FakeRemote(); remote.Add(Fixture.Remote("Docs/Recordings/new.mp4", [1]), [1]);
+        Task<AgentCheckResult> Run(SkipFolderSettings? rules) => DriveAsync(time, new AgentCheckRunner(remote, new Probe(_ => true), time)
+            .RunAsync(Fixture.Site, f.Root, false, null, default, skipFolders: rules), TimeSpan.FromSeconds(30));
+        Assert.Equal(AgentState.Pending, (await Run(null)).State);
+        var r = await Run(SkipFolderSettings.Default);
+        Assert.Equal((AgentState.UpToDate, 1), (r.State, r.Outcome!.Skipped));
+        remote.Issues.Add(new("InvalidPath", "Docs/Recordings/bad."));
+        r = await Run(SkipFolderSettings.Default);
+        Assert.Equal((AgentState.Incomplete, "InvalidPath"), (r.State, r.Code));
+    }
 }
 
 [CollectionDefinition(nameof(ProcessEnvironmentCollection), DisableParallelization = true)]

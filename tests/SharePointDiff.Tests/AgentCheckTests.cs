@@ -121,6 +121,47 @@ public sealed class AgentCheckTests
         Assert.Equal((1, 1), (outcome.Summary.NewFiles, outcome.Summary.Updates));
         Assert.False(Directory.Exists(Path.Combine(new Workspace(Fixture.Site, f.Root).DataRoot, "runs")));
     }
+    /// <summary>The tray's Sync end to end: the check filters, the plan is made from what it counted under the rules of the click, the engine gets the complete scan.
+    /// No skipped file is downloaded, replaced or backed up, whether its rule existed at the check or was saved afterwards.</summary>
+    [Fact]
+    public async Task SyncNeverTransfersASkippedFile()
+    {
+        using var f = new Fixture();
+        await f.LocalAsync("Docs/a", [1]); await f.LocalAsync("Docs/Recordings/old.mp4", [1]); await f.LocalAsync("Docs/Nháp/old", [1]);
+        var remote = new FakeRemote();
+        foreach (string path in new[] { "Docs/a", "Docs/new", "Docs/Recordings/old.mp4", "Docs/Recordings/new.mp4", "Docs/Kênh/recordings/x/new.mp4", "Docs/Nháp/old", "Docs/Nháp/new" }) remote.Add(Fixture.Remote(path, [2, 2]), [2, 2]);
+        await SelectAsync(f, ["list"], ["list"]);
+        var outcome = await new DiffService(remote).CheckAsync(Fixture.Site, f.Root, null, default, skipFolders: SkipFolderSettings.Default);
+        Assert.Equal((2, 2, 3), (outcome.Summary.NewFiles, outcome.Summary.Updates, outcome.Skipped));
+        var now = new SkipFolderSettings { Rules = [new() { Pattern = "nhap", Site = Fixture.Site, LibraryId = "list" }] }; // saved after the check, and without the Recordings rule
+        var result = await new SyncEngine(remote).ApplyAsync(outcome.Scan, DiffService.SyncAll(outcome.ActiveUnder(now)), null, default);
+        Assert.Equal(["Docs/a", "Docs/new"], result.Results.Select(r => r.Path).Order(StringComparer.Ordinal)); Assert.All(result.Results, r => Assert.Equal("Verified", r.Status));
+        Assert.Equal(["Docs/Nháp/old", "Docs/Recordings/old.mp4", "Docs/a", "Docs/new"], Directory.GetFiles(f.Root, "*", SearchOption.AllDirectories).Select(p => Path.GetRelativePath(f.Root, p).Replace('\\', '/')).Order(StringComparer.Ordinal));
+        Assert.Equal(new byte[] { 1 }, await File.ReadAllBytesAsync(Path.Combine(f.Root, "Docs", "Recordings", "old.mp4"))); Assert.Equal(new byte[] { 1 }, await File.ReadAllBytesAsync(Path.Combine(f.Root, "Docs", "Nháp", "old")));
+        Assert.Single(Directory.GetFiles(Path.Combine(result.RunDirectory, "backup-meta")));
+    }
+    /// <summary>Skip rules change what is counted, never what is scanned; the check still writes nothing to the mirror.</summary>
+    [Fact]
+    public async Task CheckSummaryCountsOnlyActiveEntries()
+    {
+        using var f = new Fixture();
+        await f.LocalAsync("Docs/a", [1]); await f.LocalAsync("Docs/Recordings/old.mp4", [1]); await f.LocalAsync("Docs/Recordings/mine", [3]); await f.LocalAsync("Docs/Recordings/nohash", [4]);
+        var remote = new FakeRemote();
+        remote.Add(Fixture.Remote("Docs/a", [2, 2]), [2, 2]); remote.Add(Fixture.Remote("Docs/Recordings/old.mp4", [2, 2]), [2, 2]);
+        remote.Add(Fixture.Remote("Docs/Recordings/new.mp4", [5]), [5]); remote.Add(Fixture.Remote("Docs/Recordings/nohash", [4], null), [4]);
+        await SelectAsync(f, ["list"], ["list"]);
+        var before = Snapshot(f.Root); var service = new DiffService(remote);
+        var skipped = await service.CheckAsync(Fixture.Site, f.Root, null, default, skipFolders: SkipFolderSettings.Default);
+        Assert.Equal(before, Snapshot(f.Root)); Assert.Equal(0, remote.Downloads);
+        Assert.False(Directory.Exists(Path.Combine(new Workspace(Fixture.Site, f.Root).DataRoot, "runs")));
+        Assert.Equal((0, 1, 0, 0), (skipped.Summary.NewFiles, skipped.Summary.Updates, skipped.Summary.LocalOnly, skipped.Summary.Review));
+        Assert.Equal(["Docs/a"], skipped.Active.Select(e => e.RelativePath)); Assert.Equal(["Docs/a"], skipped.Summary.LocallyChangedSample);
+        Assert.Equal((5, 4), (skipped.Scan.Entries.Count, skipped.Skipped));
+        Assert.Equal([SafePaths.Key("Docs/a"), SafePaths.Key("Docs/Recordings/old.mp4")], skipped.LocallyChangedKeys.Order(StringComparer.Ordinal));
+        var all = await service.CheckAsync(Fixture.Site, f.Root, null, default);
+        Assert.Equal((1, 2, 1, 1), (all.Summary.NewFiles, all.Summary.Updates, all.Summary.LocalOnly, all.Summary.Review));
+        Assert.Same(all.Scan.Entries, all.Active); Assert.Equal(0, all.Skipped);
+    }
     [Fact]
     public async Task MissingSelectionIsAgentNotReadyWithoutCreatingFolders()
     {

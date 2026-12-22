@@ -7,6 +7,7 @@
 > - 1.3.2: a local file whose SharePoint copy has no hash is always `Unverified`. It is never part of Sync, even when the sizes differ (this replaces the NoHash rule in §1 and finding S13).
 > - 1.4.0: the agent checks the connection and library IDs pinned when the option was turned on, not the selection of the last Compare. Settings are split into `preferences.json`, `profiles.json` and `history.json`. The EXE bundles the .NET 10 Desktop Runtime.
 > - 1.4.1: the agent drops a pending plan on `LibraryFolderCollision` or `LibraryMappingsInvalid`.
+> - 1.6.0: the check and Sync leave out files in skipped folders (`skip-folders.json`; by default every folder named `Recordings`). If that file is damaged, the agent shows a problem card and neither checks nor downloads.
 >
 > **Decisions made after this document was written (they override it):**
 > - Section C question 1 (reverts): keep decision 3. One-click Sync also replaces files that were only edited locally; their backups are kept forever.

@@ -9,16 +9,40 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>SharePointDiff</AssemblyName>
+    <!-- The name Windows shows in Task Manager and Startup apps; the file, the data folders and the command line keep SharePointDiff. -->
+    <AssemblyTitle>Đồng bộ thư viện SharePoint</AssemblyTitle>
+    <Product>Đồng bộ thư viện SharePoint</Product>
     <RootNamespace>SharePointDiff.App</RootNamespace>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>1.5.0</Version>
+    <Version>1.6.0</Version>
   </PropertyGroup>
   <!-- Keep WPF names unambiguous: WinForms/Drawing types are used through the Forms and Drawing aliases. -->
   <ItemGroup><Using Remove="System.Windows.Forms" /><Using Remove="System.Drawing" /></ItemGroup>
   <ItemGroup><ProjectReference Include="..\SharePointDiff.Core\SharePointDiff.Core.csproj" /></ItemGroup>
   <ItemGroup><ProjectReference Include="..\SharePointDiff.Cli\SharePointDiff.Cli.csproj" /></ItemGroup>
   <ItemGroup><EmbeddedResource Update="Resources\Strings.resx"><Generator></Generator></EmbeddedResource></ItemGroup>
+  <!-- The documents shown by Settings → Guide and documentation (DocStore). They are inputs of the EXE: editing one changes its SHA-256.
+       WithCulture=false keeps a name such as guide.vi.md out of a satellite assembly. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\README.md" LogicalName="help/README.md" WithCulture="false" Link="Help\README.md" />
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="help/CHANGELOG.md" WithCulture="false" Link="Help\CHANGELOG.md" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="help/LICENSE" WithCulture="false" Link="Help\LICENSE" />
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.md" LogicalName="help/THIRD-PARTY-NOTICES.md" WithCulture="false" Link="Help\THIRD-PARTY-NOTICES.md" />
+    <EmbeddedResource Include="..\..\docs\Verification.md" LogicalName="help/docs/Verification.md" WithCulture="false" Link="Help\docs\Verification.md" />
+    <EmbeddedResource Include="..\..\docs\releases\v*.md" LogicalName="help/docs/releases/%(Filename)%(Extension)" WithCulture="false" Link="Help\docs\releases\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\samples\settings.example.json" LogicalName="help/samples/settings.example.json" WithCulture="false" Link="Help\samples\settings.example.json" />
+  </ItemGroup>
+  <!-- The notices of the .NET runtime inside the EXE, from the runtime pack this build resolved (the file Publish.ps1 looks up in project.assets.json). -->
+  <Target Name="EmbedRuntimeNotices" DependsOnTargets="ResolveFrameworkReferences" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <RuntimeNotice Include="@(ResolvedRuntimePack->'%(PackageDirectory)\THIRD-PARTY-NOTICES.TXT')" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+    <Error Condition="'@(RuntimeNotice)' == '' Or !Exists('@(RuntimeNotice)')" Text="Missing notices for the bundled .NET runtime: @(RuntimeNotice)" />
+    <ItemGroup>
+      <EmbeddedResource Include="@(RuntimeNotice)" LogicalName="help/DOTNET-THIRD-PARTY-NOTICES.txt" WithCulture="false" />
+    </ItemGroup>
+  </Target>
 </Project>

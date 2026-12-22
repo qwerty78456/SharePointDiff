@@ -16,6 +16,11 @@ if ($appManifest.assembly.assemblyIdentity.version -ne $manifestVersion) { throw
 $files = @('SharePointDiff.exe', 'README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'docs/Verification.md', 'samples/settings.example.json', "docs/releases/v$version.md")
 $notes = Join-Path $root "docs/releases/v$version.md"
 if (-not (Test-Path -LiteralPath $notes -PathType Leaf)) { throw "Release notes are missing: $notes" }
+# The report is embedded in the EXE, so a result that is still missing would be published as missing.
+$report = Get-Content -LiteralPath (Join-Path $root 'docs/Verification.md') -Raw
+$section = [regex]::Match($report, '(?ms)^## ' + [regex]::Escape($version) + '(?![\w.-]).*?(?=^## |\z)')
+if (-not $section.Success) { throw "docs/Verification.md has no section for $version." }
+if ($section.Value -cmatch 'PENDING') { throw "docs/Verification.md still has PENDING results for $version." }
 $output = Join-Path $root "dist/v$version"
 $name = "SharePointDiff-$version-win-x64.zip"
 $destination = Join-Path $output $name

@@ -25,16 +25,20 @@ public sealed partial class MainViewModel
 
     private void ShowCatalogIssues()
     {
-        if (catalogIssues.Count == 0) return;
-        SetLocalizedError(() => string.Join(Environment.NewLine, catalogIssues.Select(e =>
-            L["Error" + e.Code] + " " + e.ItemPath + Environment.NewLine + e.GetBaseException().Message)));
-        ErrorDetail = string.Join(Environment.NewLine, catalogIssues.Select(e => e.ToString()));
+        // The unreadable rules file is not among them: Error names it for as long as it is unreadable.
+        var issues = catalogIssues.Where(e => e != SkipFoldersIssue).ToArray();
+        if (issues.Length == 0) return;
+        SetLocalizedError(() => string.Join(Environment.NewLine, issues.Select(IssueText)));
+        ErrorDetail = string.Join(Environment.NewLine, issues.Select(e => e.ToString()));
     }
+    /// <summary>A settings file that could not be read, in words; the exception itself is in <see cref="ErrorDetail"/>.</summary>
+    internal string IssueText(OperationException e) => L["Error" + e.Code] + " " + e.ItemPath + (e == SkipFoldersIssue ? Environment.NewLine + L["SkipRulesFallback"] : "");
 
     private void LoadCatalogs()
     {
         try { settings = SettingsStore.LoadExisting() ?? new(); }
         catch (OperationException ex) { RememberIssue(ex); }
+        LoadSkipFolders();
         try
         {
             var catalog = CatalogStore.Profiles();
@@ -65,8 +69,8 @@ public sealed partial class MainViewModel
         siteUrl = localRoot = "";
         profileIndex = -1;
         LoadCatalogs();
-        LoadProfileFields();
-        Raise(nameof(ProfileIndex)); Raise(nameof(SiteUrl)); Raise(nameof(LocalRoot)); Raise(nameof(RootHint));
+        RefreshSkip();
+        Raise(nameof(ProfileIndex)); Raise(nameof(SiteUrl)); Raise(nameof(LocalRoot)); Raise(nameof(RootHint)); Raise(nameof(ConnectionSummary)); RefreshProfileNotice(); ReadLastChecked();
         Error = ""; ErrorDetail = "";
         ShowCatalogIssues();
         RefreshStartup();
@@ -87,9 +91,9 @@ public sealed partial class MainViewModel
         ProfileIndex = Profiles.ToList().FindIndex(p => p.Id == item.ProfileId);
         openedEntry = item;
         singleLibrary = library;
-        ConnectionExpanded = true;
+        ConnectionExpanded = true; ReadLastChecked();
         Error = ""; ErrorDetail = "";
-        if (ProfileIndex < 0) SetLocalizedError(() => L["ChooseMissingProfile"]);
+        if (ProfileIndex < 0) SetLocalizedError(ChooseProfile);
         ShowCatalogIssues();
     }
 

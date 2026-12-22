@@ -35,7 +35,7 @@ public sealed class ErrorDialog : Window
 {
     public ErrorDialog(LocalizationService l, Exception ex, string operation, string? path = null, string? log = null)
     {
-        Title = "SharePoint Diff — " + l["ErrorTitle"]; Width = 850; Height = 580; MinWidth = 600; MinHeight = 400;
+        Title = l["AppName"] + " — " + l["ErrorTitle"]; Width = 850; Height = 580; MinWidth = 600; MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = new SolidColorBrush(Color.FromRgb(245, 247, 250));
         FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
         var panel = new Grid { Margin = new Thickness(22) };

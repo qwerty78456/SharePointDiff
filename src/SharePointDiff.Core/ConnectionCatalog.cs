@@ -114,8 +114,11 @@ public static class CatalogStore
 {
     public static string ProfilesPath => Path.Combine(SettingsStore.Folder, "profiles.json");
     public static string HistoryPath => Path.Combine(SettingsStore.Folder, "history.json");
+    public static string SkipFoldersPath => Path.Combine(SettingsStore.Folder, "skip-folders.json");
     public static ProfileCatalog Profiles() => Read<ProfileCatalog>(ProfilesPath) ?? new();
     public static ConnectionHistory History() => Read<ConnectionHistory>(HistoryPath) ?? new();
+    /// <summary>The saved rules, or the default in memory when nothing was saved. A damaged file is SettingsRead, never the default.</summary>
+    public static SkipFolderSettings SkipFolders() => Read<SkipFolderSettings>(SkipFoldersPath) ?? new();
 
     public static T? Read<T>(string path) where T : class, ICatalog
     {
@@ -126,7 +129,8 @@ public static class CatalogStore
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("Version", out _) ||
                 typeof(T) == typeof(ProfileCatalog) && !root.TryGetProperty("Profiles", out _) ||
-                typeof(T) == typeof(ConnectionHistory) && !root.TryGetProperty("Entries", out _))
+                typeof(T) == typeof(ConnectionHistory) && !root.TryGetProperty("Entries", out _) ||
+                typeof(T) == typeof(SkipFolderSettings) && !root.TryGetProperty("Rules", out _))
                 throw new JsonException("Missing configuration version or required collection.");
             var value = root.Deserialize<T>(JsonFiles.Options) ?? throw new JsonException("Empty configuration.");
             value.Validate();

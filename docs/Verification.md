@@ -1,5 +1,76 @@
 # Verification / Báo cáo kiểm chứng
 
+## 1.6.0 — Giao diện, bỏ qua thư mục, tài liệu và bộ nhớ / Interface, folder rules, documentation and memory
+
+| Lượt chạy / Run | Kết quả / Result |
+|---|---|
+| Build Release | 0 lỗi, 0 cảnh báo / 0 errors, 0 warnings |
+| Kiểm thử tự động / Automated tests | 727 đạt, 0 lỗi, 0 bỏ qua / 727 passed, 0 failed, 0 skipped |
+| Smoke demo trên bản build (cửa sổ chính, khay) / Demo smoke on the build output (main window, tray) | Đạt / Passed |
+| `Smoke.ps1` trên bản publish một tệp / on the single-file publish | 6/6 mục đạt / 6 of 6 checks passed |
+| `CliSmoke.ps1` trên bản publish một tệp / on the single-file publish | 14/14 mục đạt / 14 of 14 checks passed |
+| `HistorySmoke.ps1` trên bản publish một tệp / on the single-file publish | 9/9 mục đạt / 9 of 9 checks passed |
+
+Ba bộ smoke được chạy lại trên EXE đã đóng gói, và kết quả đó được công bố cùng bản phát hành. The three suites are run again on the packaged EXE, and that result is published with the release.
+
+- **Ca mới.** 549 ca của 1.5.0 vẫn đạt và có thêm 178 ca:
+  - quy tắc bỏ qua thư mục: chữ hoa/thường, dấu, Unicode, regex khớp toàn bộ tên, tên thư mục ở mọi cấp, quy tắc theo site và thư viện, biểu thức có số lần lặp quá lớn, tệp quy tắc hỏng;
+  - tệp trong thư mục bị bỏ qua không vào kế hoạch, kể cả khi ghi đè tất cả; **Đồng bộ** ở khay không tải chúng, kể cả khi quy tắc được lưu sau lần kiểm tra; bản đã tải của chúng trong cache không bị dọn; dòng lệnh không áp dụng quy tắc;
+  - dữ liệu SharePoint ở dạng gọn trong bộ nhớ ghi ra tệp giống từng byte với 1.5.0;
+  - bộ đọc Markdown: cú pháp, liên kết được phép mở, đầu vào bất thường; mọi tài liệu nhúng chỉ dùng cú pháp hiển thị được và không có liên kết hỏng.
+- **Smoke demo.** Kiểm tra thêm: năm ô số liệu, ngăn **Thông tin tệp** mở và đóng, tích ô không chọn hàng, căn chỉnh và chuyển ngôn ngữ, menu **Cài đặt**, ô **Bỏ qua thư mục** với 1.248 tệp, cửa sổ quy tắc (kể cả khi thêm năm quy tắc trên màn hình thấp), cửa sổ hồ sơ (đóng là huỷ, lưu không đổi gì thì giữ danh sách), cửa sổ tài liệu, trả bộ nhớ sau thao tác, giải phóng cửa sổ đã đóng, thông báo đã đóng và kế hoạch của lượt tải đã xong. Ở cửa sổ 960×680 và 1366×696, với lỗi dài và phần kết nối mở, hai hàng của danh sách, các nút và dòng trạng thái vẫn nhìn thấy được. Màn hình thấp ở đây chỉ được giả lập.
+- **`HistorySmoke.ps1`.** Có thêm hai ca: tệp quy tắc hỏng (cửa sổ báo lỗi cả sau một lượt So sánh với máy chủ giả, không lưu đè tệp hỏng) và kết nối có hồ sơ không còn tồn tại.
+- **Đo bộ nhớ.** Mirror giả lập 30.512 tệp trong hai thư viện, 38.212 bản ghi manifest, máy chủ SharePoint giả lập trong bộ nhớ. Chương trình đo dạng console chạy phần lõi của từng phiên bản, mỗi kịch bản trong một tiến trình riêng. Bộ nhớ riêng, tính bằng MiB (1.048.576 byte):
+
+  | Thời điểm | 1.5.0 | 1.6.0 |
+  |---|---|---|
+  | Lúc cao nhất ở lần So sánh đầu (3 kịch bản) | 876–894 | 648–651 |
+  | Sau khi So sánh | 886 | 255 |
+  | Trong khi Thực hiện; lúc cao nhất | 1.334; 1.343 | 631; 638 |
+  | Sau khi Thực hiện | 1.343 | 269 |
+  | Lúc cao nhất ở lần So sánh thứ hai | 1.538 | 647 |
+  | Khay, sau khi kiểm tra xong | 863 | 19 |
+
+  Trong cùng phép đo, So sánh không chậm đi: 3,50–3,64 giây so với 4,15–4,24 giây khi không xuất báo cáo, 8,14–8,36 giây so với 8,72–8,92 giây khi có báo cáo. Cửa sổ WPF dùng thêm khoảng 90–100 MiB theo ước tính.
+- **Tương thích.** Manifest do lõi 1.6.0 ghi được lõi 1.5.0 đọc và ghi lại giống từng byte, và ngược lại. Manifest, bản kiểm kê, nhật ký, `scan.json` và `plan.json` do hai bản ghi từ cùng dữ liệu cũng giống từng byte.
+- **Chưa kiểm thử.**
+  - Site SharePoint và đăng nhập Microsoft thật, kể cả nút **Đăng xuất khỏi máy này** và một lượt **Đồng bộ** từ khay.
+  - Bộ nhớ trên thư mục thật và trong cửa sổ thật.
+  - Tên thư mục bản ghi cuộc họp Teams trên tenant đang dùng.
+  - Giao diện tương phản cao; thu phóng 125 % và 150 % trên màn hình thật; trình đọc màn hình.
+  - Bấm phím F1 thật và mở liên kết bằng trình duyệt thật (smoke gọi thẳng lệnh và thay trình duyệt bằng hàm giả).
+  - Nút **Tạo lại** cho `skip-folders.json` trong cửa sổ **Lịch sử** (phần phục hồi bên dưới đã có ca kiểm thử).
+
+- **New cases.** The 549 cases of 1.5.0 still pass, and 178 were added:
+  - folder rules: case, accents, Unicode, expressions that match the whole name, folder names at any level, rules per site and library, expressions with a huge repeat count, a damaged rules file;
+  - files in skipped folders never enter a plan, not even with replace all; **Sync** in the tray does not download them, also when a rule is saved after the check; their cached downloads are not cleaned up; the command line ignores the rules;
+  - SharePoint data kept in compact form in memory gives files that are byte for byte those of 1.5.0;
+  - the Markdown reader: syntax, which links may open, hostile input; every embedded document uses only syntax that can be shown and has no broken link.
+- **Demo smoke.** It now also checks: the five figures, opening and closing the **File details** pane, ticking without selecting the row, alignment and language switching, the **Settings** menu, the **Skip folders** box with 1,248 files, the rules window (also with five rules on a low screen), the profile window (Close cancels, saving without a change keeps the list), the documentation window, memory returned after an operation, and the release of a closed window, a closed notification and the plan of a finished download run. In windows of 960×680 and 1366×696, with a long error and with the connection panel open, two rows of the list, the buttons and the status line stay visible. The low screens were only simulated.
+- **`HistorySmoke.ps1`.** Two cases were added: a damaged rules file (the window still says so after a Compare against a simulated server, and never saves over the damaged file) and a connection whose profile no longer exists.
+- **Memory measurement.** A synthetic mirror of 30,512 files in two libraries, 38,212 manifest records and an in-memory simulated SharePoint server. A console program ran the core of each version, each scenario in its own process. Private memory in MiB (1,048,576 bytes):
+
+  | Moment | 1.5.0 | 1.6.0 |
+  |---|---|---|
+  | Highest during the first Compare (3 scenarios) | 876–894 | 648–651 |
+  | After Compare | 886 | 255 |
+  | During Apply; highest | 1,334; 1,343 | 631; 638 |
+  | After Apply | 1,343 | 269 |
+  | Highest during a second Compare | 1,538 | 647 |
+  | Tray, after its check | 863 | 19 |
+
+  In the same measurement Compare did not get slower: 3.50–3.64 s against 4.15–4.24 s without reports, and 8.14–8.36 s against 8.72–8.92 s with reports. The WPF window uses about 90–100 MiB more, by estimate.
+- **Compatibility.** The 1.5.0 core read a manifest written by the 1.6.0 core and wrote it back byte for byte, and the other way round. The manifest, inventory, journals, `scan.json` and `plan.json` that both versions wrote from the same data are identical too.
+- **Not tested.**
+  - A live SharePoint site and a real Microsoft sign-in, including **Sign out on this computer** and a **Sync** from the tray.
+  - Memory on a real folder and in the real window.
+  - The name of the Teams recordings folder on the tenant in use.
+  - High-contrast themes; 125% and 150% scaling on a real screen; screen readers.
+  - A real F1 key press and links opening in a real browser (the smoke run calls the command directly and replaces the browser with a stand-in).
+  - The **Recreate** button for `skip-folders.json` in the **History** window (the recovery behind it has test cases).
+
+[Ghi chú phát hành / Release notes](releases/v1.6.0.md)
+
 ## 1.5.0 — Bộ nhớ, sắp xếp và thông số kỹ thuật / Memory, sorting and technical information
 
 - **Build và kiểm thử.** Bản Release có 0 lỗi và 0 cảnh báo. Cả 549 ca kiểm thử tự động đều đạt, hai lần liền (251 ca của 1.4.1 và 298 ca mới).

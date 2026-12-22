@@ -2,7 +2,7 @@ using System.Windows;
 
 namespace SharePointDiff.App;
 
-/// <summary>Settings → "Check technical information…": modeless, so it can stay open while Compare or Apply runs.</summary>
+/// <summary>Settings → "Technical information…": modeless, so it can stay open while Compare or Apply runs.</summary>
 public partial class TechnicalInfoWindow : Window
 {
     internal TechnicalInfoViewModel Model { get; }

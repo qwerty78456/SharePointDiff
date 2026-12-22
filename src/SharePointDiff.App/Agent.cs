@@ -134,6 +134,7 @@ internal sealed class TrayAgent : IDisposable
     private SharePointReader? reader;
     private ProcessMode? background;
     private Action? balloonAction;
+    private bool balloonHoldsResult;
     private bool busy, disposed, attention, syncing, logonRun;
     private long lastTooltip;
     public LocalizationService L { get; } = new();
@@ -159,9 +160,12 @@ internal sealed class TrayAgent : IDisposable
         signIn.Click += (_, _) => Post(() => Fire(SignInAsync));
         exit.Click += (_, _) => Post(() => Fire(ExitAsync));
         faultForSmoke.Click += (_, _) => Post(() => Fire(() => throw new InvalidOperationException("FATAL_SMOKE: deliberate tray fault; the application must terminate with exit code 1.")));
-        icon.ContextMenuStrip = menu; icon.Icon = normalIcon; icon.Text = "SharePoint Diff";
+        icon.ContextMenuStrip = menu; icon.Icon = normalIcon; icon.Text = L["AppName"];
         icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Post(LeftClick); };
-        icon.BalloonTipClicked += (_, _) => Post(() => { var action = balloonAction; balloonAction = null; action?.Invoke(); });
+        icon.BalloonTipClicked += (_, _) => Post(() => { var action = balloonAction; balloonAction = null; (action ?? LeftClick)(); });
+        // An action that holds a whole check result goes with the balloon; a late click on that notification then acts as one on the icon.
+        // The others stay: Windows reports the balloon as closed while the notification can still be clicked in the notification center.
+        icon.BalloonTipClosed += (_, _) => Post(() => { if (DropBalloonResult()) app.Dispatcher.RelieveMemoryWhenIdle(); });
         L.PropertyChanged += (_, _) => Relabel();
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         Relabel(); icon.Visible = true;
@@ -185,13 +189,24 @@ internal sealed class TrayAgent : IDisposable
     }
     private void SetIcon(bool needsAttention) { if (disposed) return; attention = needsAttention; icon.Icon = needsAttention ? attentionIcon : normalIcon; }
     internal static string Fit(string text, int max) => text.Length <= max ? text : text[..(max - 1)] + "…";
-    private void SetTooltip(string text) { if (!disposed) icon.Text = Fit("SharePoint Diff\n" + text, 63); }
-    private void Balloon(string title, string text, Forms.ToolTipIcon kind, Action? onClick)
+    internal const int TooltipLimit = 127; // NotifyIcon.Text
+    internal static string TooltipFor(LocalizationService l, string text) => l["AppName"] + "\n" + text;
+    private void SetTooltip(string text) { if (!disposed) icon.Text = Fit(TooltipFor(L, text), TooltipLimit); }
+    /// <param name="holdsResult">The action refers to a check result. No other action may: create it outside a method that has one in a closure.</param>
+    internal void Balloon(string title, string text, Forms.ToolTipIcon kind, Action onClick, bool holdsResult = false)
     {
         if (disposed) return;
-        balloonAction = onClick;
+        balloonAction = onClick; balloonHoldsResult = holdsResult;
         icon.ShowBalloonTip(10_000, Fit(title, 63), Fit(text, 255), kind);
     }
+
+    private bool DropBalloonResult()
+    {
+        if (balloonAction == null || !balloonHoldsResult) return false;
+        balloonAction = null; return true;
+    }
+    private Action SignInAction() => () => Fire(SignInAsync);
+    private static Action OpenRunAction(string run) => () => OpenFolder(run);
 
     // ---- Startup and checks -----------------------------------------------------------------------
     public void StartAtLogon()
@@ -239,11 +254,14 @@ internal sealed class TrayAgent : IDisposable
     private async Task CheckAsync(bool userInitiated)
     {
         if (busy || disposed || demo) return;
+        DropBalloonResult(); // Windows may not have reported that the last balloon closed
         busy = true; logonRun = !userInitiated; var source = work = new CancellationTokenSource(); var token = source.Token;
         try
         {
             if ((app as App)?.IdleChecks is { } idle) await idle.PauseAsync();
             EnsureSession();
+            // The saved rules only, never the box in an open window. A damaged file stops the check here: its rules may hide what must not be offered.
+            var skipFolders = CatalogStore.SkipFolders();
             var runner = new AgentCheckRunner(reader!, new NetworkAvailabilityProbe(), TimeProvider.System);
             var currentSettings = settings!; // assigned by EnsureSession
             var progress = Progress(); string site = targetEntry!.Site, root = targetEntry.Root;
@@ -251,16 +269,17 @@ internal sealed class TrayAgent : IDisposable
             // Background priority only while nobody is working in the main window.
             if (!userInitiated && !app.Windows.OfType<MainWindow>().Any()) background = new ProcessMode();
             AgentCheckResult result;
-            try { result = await Task.Run(() => runner.RunAsync(site, root, userInitiated, progress, token, currentSettings.Target!.LibraryIds, targetEntry.Libraries.Select(l => l.Id).ToArray()), token); }
+            try { result = await Task.Run(() => runner.RunAsync(site, root, userInitiated, progress, token, currentSettings.Target!.LibraryIds, targetEntry.Libraries.Select(l => l.Id).ToArray(), skipFolders), token); }
             finally { background?.Dispose(); background = null; }
             if (disposed) return;
             if (session!.PersistenceBlocked) { WriteLog(result with { State = AgentState.NotConfigured, Code = "WriteScopedApp" }); State = AgentState.NotConfigured; SetIcon(true); SetTooltip(L["TrayProblem"]); ShowProblem("WriteScopedApp"); }
             else { WriteLog(result); Render(result); }
+            foreach (var window in app.Windows.OfType<MainWindow>()) (window.DataContext as MainViewModel)?.ReadLastChecked(); // an open window shows this check too
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { SetTooltip(L["TrayIdle"]); }
         catch (Exception ex) when (ex is OperationException or IOException or UnauthorizedAccessException or HttpRequestException)
         { TrySave(ex, "AgentCheck"); if (disposed) return; State = AgentState.Failed; SetIcon(true); SetTooltip(L["TrayProblem"]); ShowProblem(ex is OperationException op ? op.Code : ex is HttpRequestException ? "HttpError" : "FileIoError"); }
-        finally { busy = false; logonRun = false; Relabel(); }
+        finally { busy = false; logonRun = false; Relabel(); app.Dispatcher.RelieveMemoryWhenIdle(); }
     }
     internal void RenderForSmoke(AgentCheckResult result, IReadOnlyList<TokenPermissionReport>? permissions = null)
     {
@@ -286,7 +305,7 @@ internal sealed class TrayAgent : IDisposable
             case AgentState.Offline: SetIcon(false); SetTooltip(L["TrayOffline"]); break;
             case AgentState.SignInRequired:
                 SetIcon(true); SetTooltip(L["TraySignInNeeded"]); ShowSignIn();
-                Balloon(L["BalloonSignInTitle"], L["BalloonSignInText"], Forms.ToolTipIcon.Warning, () => Fire(SignInAsync));
+                Balloon(L["BalloonSignInTitle"], L["BalloonSignInText"], Forms.ToolTipIcon.Warning, SignInAction());
                 break;
             default:
                 SetIcon(true); SetTooltip(L["TrayProblem"]);
@@ -297,7 +316,7 @@ internal sealed class TrayAgent : IDisposable
         {
             var warning = outcome.MappingWarnings[0];
             Balloon(L["LibraryMappingHistoryTitle"], MainViewModel.FormatMappingWarning(L, warning),
-                Forms.ToolTipIcon.Warning, () => OpenMain(outcome));
+                Forms.ToolTipIcon.Warning, () => OpenMain(outcome), holdsResult: true);
         }
         Relabel();
     }
@@ -317,6 +336,12 @@ internal sealed class TrayAgent : IDisposable
         busy = false;
         await CheckAsync(true);
     }
+    /// <summary>What Sync may touch: the files this check counted, minus those the rules skip now. A rule removed since the check adds nothing.</summary>
+    internal static (SyncPlan Plan, int Skipped) PlanSync(CheckOutcome outcome, SkipFolderSettings now)
+    {
+        var active = outcome.ActiveUnder(now);
+        return (DiffService.SyncAll(active), outcome.Scan.Entries.Count - active.Count);
+    }
     private async Task SyncAsync()
     {
         var outcome = Pending;
@@ -327,20 +352,22 @@ internal sealed class TrayAgent : IDisposable
         {
             if ((app as App)?.IdleChecks is { } idle) await idle.PauseAsync();
             CatalogStore.EnsureSamePin(SettingsStore.LoadExisting()?.Target, targetEntry?.Id, outcome.Libraries.Select(l => l.Id));
-            var plan = DiffService.SyncAll(outcome.Scan.Entries);
+            var (plan, skipped) = PlanSync(outcome, CatalogStore.SkipFolders()); // read again at the click; a damaged file ends on the Problem card
+            if (plan.Items.Count == 0) { DropPrompt(); return; } // the rules now skip everything the card offered
             await ReportWriter.WriteScanAsync(new Workspace(outcome.Scan.SiteUrl, outcome.Scan.LocalRoot), outcome.Scan, token);
             Card?.ShowProgress(); SetTooltip(L["TraySyncing"]);
             var progress = Progress();
+            // The complete scan on purpose: only the plan is filtered.
             var result = await Task.Run(() => new SyncEngine(reader).ApplyAsync(outcome.Scan, plan, progress, token), token);
             int done = result.Results.Count(r => r.Status is "Verified" or "DownloadedUnverified"), failed = result.Results.Count(r => r.Status == "Error");
             await File.WriteAllTextAsync(Path.Combine(result.RunDirectory, "summary.txt"),
-                L.Format("ReportSummary", done, failed, result.Results.Sum(x => x.BytesDownloaded), result.RunDirectory), CancellationToken.None);
+                MainViewModel.FormatSummary(L, result, done, failed, skipped), CancellationToken.None);
             Pending = null;
             if (disposed) return;
             if (result.StopReason == "SignInRequired")
             {
                 State = AgentState.SignInRequired; SetIcon(true); SetTooltip(L["TraySignInNeeded"]); ShowSignIn();
-                Balloon(L["BalloonSignInTitle"], L["BalloonStoppedForSignIn"], Forms.ToolTipIcon.Warning, () => Fire(SignInAsync));
+                Balloon(L["BalloonSignInTitle"], L["BalloonStoppedForSignIn"], Forms.ToolTipIcon.Warning, SignInAction());
             }
             else
             {
@@ -348,15 +375,14 @@ internal sealed class TrayAgent : IDisposable
                 bool complete = !result.Cancelled && failed == 0;
                 State = complete ? AgentState.UpToDate : AgentState.Incomplete; SetIcon(!complete); CloseCard();
                 SetTooltip(complete ? L.Format("TrayUpToDate", DateTime.Now) : L["TraySyncIncomplete"]);
-                string run = result.RunDirectory;
                 Balloon(L["BalloonDoneTitle"], result.Cancelled ? L["BalloonCancelled"] : L.Format("BalloonDone", done, failed),
-                    failed > 0 ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info, () => OpenFolder(run));
+                    failed > 0 ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info, OpenRunAction(result.RunDirectory));
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { CloseCard(); SetTooltip(L["TrayIdle"]); }
         catch (Exception ex) when (ex is OperationException or IOException or UnauthorizedAccessException or HttpRequestException)
         { TrySave(ex, "AgentSync"); if (disposed) return; SetIcon(true); SetTooltip(L["TrayProblem"]); ShowProblem(ex is OperationException op ? op.Code : "FileIoError"); }
-        finally { SetThreadExecutionState(EsContinuous); busy = false; syncing = false; Relabel(); }
+        finally { SetThreadExecutionState(EsContinuous); busy = false; syncing = false; Relabel(); app.Dispatcher.RelieveMemoryWhenIdle(); }
     }
     private IProgress<OperationProgress> Progress() => new Progress<OperationProgress>(p =>
     {
@@ -413,6 +439,7 @@ internal sealed class TrayAgent : IDisposable
                 vm.WorkspaceChanged += OnWorkspaceChanged;
                 if (outcome != null) vm.LoadAgentScan(outcome, demo || session == null ? null : new SharePointReader(session.Interactive), targetEntry);
                 window = new MainWindow(vm);
+                window.Closed += (_, _) => app.Dispatcher.RelieveMemoryWhenIdle(); // the agent lives on; the window's rows and scan do not
             }
             else if (outcome != null && window.DataContext is MainViewModel { Busy: false } open)
                 open.LoadAgentScan(outcome, demo || session == null ? null : new SharePointReader(session.Interactive), targetEntry);
@@ -424,14 +451,14 @@ internal sealed class TrayAgent : IDisposable
         window.Activate();
         return window;
     }
-    /// <summary>A Compare or Apply in the main window makes the agent's prompt out of date: drop it rather than sync a stale scan.</summary>
+    /// <summary>A Compare, an Apply or new skip rules in the main window make the agent's prompt out of date: drop it rather than sync a stale scan.</summary>
     private void OnWorkspaceChanged()
     {
         if (syncing || disposed || Pending == null) return;
-        Pending = null; State = AgentState.UpToDate; SetIcon(false); SetTooltip(L["TrayIdle"]);
-        if (Card != null && !syncing) CloseCard();
+        DropPrompt();
         Relabel();
     }
+    private void DropPrompt() { Pending = null; State = AgentState.UpToDate; SetIcon(false); SetTooltip(L["TrayIdle"]); CloseCard(); }
     private static void OpenFolder(string path) { if (Directory.Exists(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
 
     // ---- Exit, sign-out and logs ----------------------------------------------------------------------
@@ -470,6 +497,7 @@ internal sealed class TrayAgent : IDisposable
                 NetworkWaitSeconds = result.NetworkWait.TotalSeconds,
                 result.Attempts,
                 HashedFiles = result.Outcome?.Scan.Entries.Count(e => e.Local != null),
+                SkippedFiles = result.Outcome?.Skipped,
                 result.Outcome?.Summary,
                 MappingWarnings = result.Outcome?.MappingWarnings,
                 GrantedPermissions = session?.PermissionReports,

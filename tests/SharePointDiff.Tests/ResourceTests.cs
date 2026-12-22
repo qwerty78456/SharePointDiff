@@ -105,4 +105,24 @@ public sealed class ResourceTests
             Assert.True(missing.Length == 0, name + " lacks: " + string.Join(", ", missing));
         }
     }
+    /// <summary>Texts taken off the main window stay away, and the product has one visible name per language; the file and command-line name is "SharePointDiff".
+    /// Here and not in the UI smoke: a removed key named in App code would have to exist (EveryReferencedResourceKeyExists).</summary>
+    [Fact]
+    public void RemovedKeysStayRemovedAndTheNameIsLocalized()
+    {
+        string[] removed = ["Subtitle", "ReadOnlyNotice", "DetailsHint", "StatMatch", "SavedHashHint", "ColumnReuse", "ReuseYes", "Summary", "Language", "Reports", "EditProfile", "CheckOptions"];
+        foreach (string name in new[] { "Strings.resx", "Strings.en-US.resx", "Strings.vi-VN.resx" })
+        {
+            var texts = Resx(name);
+            Assert.All(removed, key => Assert.DoesNotContain(key, texts.Keys));
+            Assert.Empty(texts.Where(p => p.Value.Contains("SharePoint Diff")).Select(p => p.Key));
+        }
+        Assert.Empty(Lines("SharePointDiff.App", "*.cs").Concat(Lines("SharePointDiff.App", "*.xaml")).Where(l => l.Line.Contains("SharePoint Diff")).Select(l => l.File + ": " + l.Line.Trim()));
+        string vietnamese = Resx("Strings.vi-VN.resx")["AppName"];
+        Assert.Equal("Đồng bộ thư viện SharePoint", vietnamese); Assert.Equal("SharePoint Library Sync", Resx("Strings.en-US.resx")["AppName"]);
+        // What Windows shows in Task Manager and Startup apps.
+        var project = XDocument.Load(Path.Combine(RepoRoot(), "src", "SharePointDiff.App", "SharePointDiff.App.csproj"));
+        Assert.Equal(vietnamese, project.Descendants("AssemblyTitle").Single().Value); Assert.Equal(vietnamese, project.Descendants("Product").Single().Value);
+        Assert.Equal("SharePointDiff", project.Descendants("AssemblyName").Single().Value);
+    }
 }

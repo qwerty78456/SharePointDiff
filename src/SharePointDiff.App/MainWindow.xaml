@@ -2,13 +2,13 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:SharePointDiff.App"
- Title="SharePoint Diff" Width="1320" Height="880" MinWidth="960" MinHeight="680"
+ Title="{Binding L[AppName]}" Width="1320" Height="880" MinWidth="960" MinHeight="680"
  Background="#F5F7FA" Foreground="#172C43" FontFamily="Segoe UI" FontSize="14"
  WindowStartupLocation="CenterScreen" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
  <Window.Resources>
   <local:ViewModelProxy x:Key="VmProxy" Data="{Binding}" />
   <Style x:Key="ConnectionNotice" TargetType="TextBlock">
-   <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="#9B3822"/>
+   <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="#9B3822"/><Setter Property="Margin" Value="0,8,0,0"/>
    <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
   </Style>
   <Style x:Key="CellText" TargetType="TextBlock">
@@ -22,112 +22,129 @@
    <Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="BorderBrush" Value="#E2E8F0" />
    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
+  <Style x:Key="FileCell" TargetType="DataGridCell">
+   <Setter Property="Foreground" Value="#172C43" /><Setter Property="BorderThickness" Value="0" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
+   <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#E8F5F7" /><Setter Property="Foreground" Value="#172C43" /></Trigger></Style.Triggers>
+  </Style>
  </Window.Resources>
- <Grid Margin="24,20,24,18">
+ <!-- The margins, the row height and who gives way on a low window: FitHeight in the code-behind. -->
+ <Grid x:Name="Page" Margin="24,20,24,18">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
    <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
   </Grid.RowDefinitions>
-  <Grid Margin="0,0,0,20">
+  <Grid x:Name="HeaderBar" Margin="0,0,0,20">
    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <Border Background="#126A70" CornerRadius="10" Width="46" Height="46" Margin="0,0,14,0" VerticalAlignment="Center">
     <TextBlock Text="SP" Foreground="White" FontWeight="Bold" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center" />
    </Border>
-   <StackPanel Grid.Column="1" VerticalAlignment="Center">
-    <TextBlock Text="SharePoint Diff" FontSize="27" FontWeight="SemiBold" />
-    <TextBlock Text="{Binding L[Subtitle]}" Foreground="#64748B" FontSize="12" TextWrapping="Wrap" Margin="0,4,16,0" />
-   </StackPanel>
-   <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-    <TextBlock x:Name="LanguageLabel" Text="{Binding L[Language]}" VerticalAlignment="Center" FontSize="12" MinWidth="76" Padding="0,3,8,3" Margin="0,0,12,0" ClipToBounds="False" />
-    <ComboBox Width="142" ItemsSource="{Binding Languages}" SelectedIndex="{Binding LanguageIndex}" AutomationProperties.Name="{Binding L[Language]}" />
-    <!-- Outside the NotBusy areas on purpose: technical figures (memory, I/O) stay available while Compare or Apply runs. -->
-    <Menu Margin="12,0,0,0" VerticalAlignment="Center" Background="Transparent">
-     <MenuItem x:Name="SettingsMenu" ToolTip="{Binding L[Settings]}" AutomationProperties.Name="{Binding L[Settings]}" MinHeight="40" Padding="10,0">
-      <MenuItem.Header>
-       <StackPanel Orientation="Horizontal">
-        <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
-        <TextBlock Text="{Binding L[Settings]}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
-       </StackPanel>
-      </MenuItem.Header>
-      <MenuItem x:Name="TechnicalInfoItem" Header="{Binding L[TechnicalInfoMenu]}" Click="ShowTechnicalInfo" />
+   <TextBlock x:Name="AppTitle" Grid.Column="1" Text="{Binding L[AppName]}" FontSize="27" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+   <!-- Outside the NotBusy areas on purpose: the guide, the technical figures and the language stay available while Compare or Apply runs. -->
+   <Menu Grid.Column="2" Margin="12,0,-5,0" VerticalAlignment="Center" Background="Transparent">
+    <!-- The Windows template does not grey out a disabled entry. -->
+    <Menu.Resources><Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}"><Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></Style.Triggers></Style></Menu.Resources>
+    <MenuItem x:Name="SettingsMenu" ToolTip="{Binding L[Settings]}" AutomationProperties.Name="{Binding L[Settings]}" MinHeight="40" Padding="10,0">
+     <MenuItem.Header>
+      <StackPanel Orientation="Horizontal">
+       <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
+       <TextBlock Text="{Binding L[Settings]}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+      </StackPanel>
+     </MenuItem.Header>
+     <MenuItem x:Name="SkipRulesItem" Header="{Binding L[SkipRulesMenu]}" Click="ShowSkipRules" IsEnabled="{Binding NotBusy}" />
+     <MenuItem x:Name="ProfileItem" Header="{Binding L[ProfileMenu]}" Click="ShowProfile" IsEnabled="{Binding NotBusy}" />
+     <MenuItem x:Name="StartupItem" Header="{Binding L[StartWithWindows]}" IsCheckable="True" IsChecked="{Binding StartWithWindows}" IsEnabled="{Binding CanToggleStartWithWindows}" ToolTip="{Binding StartupHint}" ToolTipService.ShowOnDisabled="True" />
+     <!-- In both languages, so that a reader of either one finds it. The template keeps no check column for an entry with a submenu: 26 px lines the text up with the other entries. -->
+     <MenuItem x:Name="LanguageMenu" Header="Ngôn ngữ / Language" Padding="26,0,0,0">
+      <MenuItem x:Name="VietnameseItem" Header="Tiếng Việt" IsCheckable="True" IsChecked="{Binding IsVietnamese}" />
+      <MenuItem x:Name="EnglishItem" Header="English" IsCheckable="True" IsChecked="{Binding IsEnglish}" />
      </MenuItem>
-    </Menu>
-   </StackPanel>
+     <Separator />
+     <MenuItem x:Name="DocsItem" Header="{Binding L[DocsMenu]}" InputGestureText="F1" Click="ShowDocs" />
+     <MenuItem x:Name="TechnicalInfoItem" Header="{Binding L[TechnicalInfoMenu]}" Click="ShowTechnicalInfo" />
+     <MenuItem x:Name="AdvancedItem" Header="{Binding L[AdvancedMenu]}" Padding="26,0,0,0">
+      <MenuItem x:Name="RehashItem" Header="{Binding L[RehashAllLocal]}" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding RehashAllLocal}" IsEnabled="{Binding NotBusy}" ToolTip="{Binding L[NextCompareOnly]}" />
+      <MenuItem x:Name="ReadAllRemoteItem" Header="{Binding L[ReadAllRemote]}" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ReadAllRemote}" IsEnabled="{Binding NotBusy}" ToolTip="{Binding L[NextCompareOnly]}" />
+      <MenuItem x:Name="IdleItem" Header="{Binding L[IdleVerification]}" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding IdleVerification}" IsEnabled="{Binding NotBusy}" ToolTip="{Binding L[IdleCheckHint]}" />
+      <Separator />
+      <MenuItem x:Name="ReportsItem" Header="{Binding L[OpenReports]}" Command="{Binding OpenReportsCommand}" />
+     </MenuItem>
+    </MenuItem>
+   </Menu>
   </Grid>
-  <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,10" Margin="0,0,0,12">
-   <StackPanel>
-   <Expander Header="{Binding L[Connection]}" IsExpanded="{Binding ConnectionExpanded}" FontWeight="SemiBold">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="260">
-     <Grid Margin="0,14,0,4" IsEnabled="{Binding NotBusy}" TextElement.FontWeight="Normal">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" /><ColumnDefinition Width="24" /><ColumnDefinition Width="2*" /></Grid.ColumnDefinitions>
+  <Border x:Name="ConnectionBorder" Grid.Row="1" Style="{StaticResource Card}" Padding="16,10" Margin="0,0,0,12">
+   <!-- The scroll bar appears only when the window is too low for everything; it is drawn in the padding of the card. -->
+   <ScrollViewer x:Name="ConnectionScroll" VerticalScrollBarVisibility="Auto" Margin="0,0,-14,0" Padding="0,0,14,0" Focusable="False">
+   <StackPanel x:Name="ConnectionCard">
+   <Expander x:Name="ConnectionPanel" IsExpanded="{Binding ConnectionExpanded}" FontWeight="SemiBold">
+    <Expander.Header>
+     <DockPanel><TextBlock Text="{Binding L[Connection]}" />
+      <TextBlock x:Name="ConnectionSummaryLine" Text="{Binding ConnectionSummary}" ToolTip="{Binding ConnectionSummary}" FontWeight="Normal" FontSize="12" Foreground="#64748B" Margin="14,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+     </DockPanel>
+    </Expander.Header>
+    <StackPanel Margin="0,12,0,4" IsEnabled="{Binding NotBusy}" TextElement.FontWeight="Normal">
+     <!-- From where and to where, side by side: one row keeps the status line on screen on a small laptop. -->
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
       <StackPanel>
        <TextBlock Text="{Binding L[SiteUrl]}" Style="{StaticResource Caption}" FontSize="12" />
-       <DockPanel><Button DockPanel.Dock="Right" Content="{Binding L[History]}" Click="ShowHistory" Margin="8,0,0,0" IsEnabled="{Binding HistoryAvailable}"/>
-        <TextBox Text="{Binding SiteUrl,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding L[SiteUrl]}" />
+       <DockPanel><Button DockPanel.Dock="Right" Content="{Binding L[History]}" Click="ShowHistory" Margin="8,0,0,0" IsEnabled="{Binding HistoryAvailable}" />
+        <TextBox Text="{Binding SiteUrl,UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding SiteUrl}" AutomationProperties.Name="{Binding L[SiteUrl]}" />
        </DockPanel>
-       <TextBlock Text="{Binding L[LocalFolder]}" Style="{StaticResource Caption}" FontSize="12" Margin="0,12,0,6" />
-       <DockPanel><Button DockPanel.Dock="Right" Content="{Binding L[Browse]}" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
-        <TextBox Text="{Binding LocalRoot,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding L[LocalFolder]}" />
-       </DockPanel>
-       <TextBlock Text="{Binding RootHint}" Style="{StaticResource ConnectionNotice}"/>
-       <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-        <Button Content="{Binding L[Connect]}" Command="{Binding ConnectCommand}" Style="{StaticResource PrimaryButton}" />
-        <Button Content="{Binding L[ForgetSignIn]}" Command="{Binding ForgetSignInCommand}" ToolTip="{Binding L[ForgetSignInHint]}" Margin="8,0,0,0" />
-       </StackPanel>
       </StackPanel>
       <StackPanel Grid.Column="2">
-       <TextBlock Text="{Binding L[Profile]}" Style="{StaticResource Caption}" FontSize="12" />
-       <DockPanel><Button DockPanel.Dock="Right" Content="{Binding L[New]}" Command="{Binding AddProfileCommand}" Margin="8,0,0,0" />
-        <ComboBox ItemsSource="{Binding Profiles}" DisplayMemberPath="Name" SelectedIndex="{Binding ProfileIndex}" />
+       <TextBlock Text="{Binding L[LocalFolder]}" Style="{StaticResource Caption}" FontSize="12" />
+       <DockPanel><Button DockPanel.Dock="Right" Content="{Binding L[Browse]}" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
+        <TextBox Text="{Binding LocalRoot,UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding LocalRoot}" AutomationProperties.Name="{Binding L[LocalFolder]}" />
        </DockPanel>
-       <Expander Header="{Binding L[EditProfile]}" Margin="0,12,0,0">
-        <StackPanel Margin="0,10,0,0">
-         <TextBlock Text="{Binding L[ProfileName]}" Style="{StaticResource Caption}" /><TextBox Text="{Binding ProfileName,UpdateSourceTrigger=PropertyChanged}" />
-         <TextBlock Text="{Binding L[TenantDomain]}" Style="{StaticResource Caption}" Margin="0,8,0,5" /><TextBox Text="{Binding Tenant,UpdateSourceTrigger=PropertyChanged}" />
-         <TextBlock Text="Entra Client ID" Style="{StaticResource Caption}" Margin="0,8,0,5" /><TextBox Text="{Binding Client,UpdateSourceTrigger=PropertyChanged}" />
-         <Button Content="{Binding L[SaveProfile]}" Command="{Binding SaveProfileCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
-        </StackPanel>
-       </Expander>
-       <TextBlock Text="{Binding L[ReadOnlyNotice]}" Foreground="#64748B" TextWrapping="Wrap" FontSize="12" Margin="0,10,0,0" />
-       <CheckBox Content="{Binding L[StartWithWindows]}" IsChecked="{Binding StartWithWindows}" IsEnabled="{Binding CanToggleStartWithWindows}" Margin="0,12,0,0" FontSize="12" />
-       <TextBlock Text="{Binding StartupHint}" Foreground="#64748B" TextWrapping="Wrap" FontSize="12" Margin="22,4,0,0" />
-       <StackPanel Margin="22,4,0,0">
-        <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding StartupWarning}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
-        <TextBlock Text="{Binding StartupWarning}" Foreground="#B54708" TextWrapping="Wrap" FontSize="12" />
-        <Button Content="{Binding L[UseThisCopy]}" Command="{Binding UseThisCopyCommand}" HorizontalAlignment="Left" Margin="0,6,0,0" />
-       </StackPanel>
       </StackPanel>
      </Grid>
-    </ScrollViewer>
+     <TextBlock Text="{Binding RootHint}" Style="{StaticResource ConnectionNotice}" />
+     <TextBlock Text="{Binding ProfileNotice}" Style="{StaticResource ConnectionNotice}" />
+     <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+      <Button x:Name="SetUpSignInButton" Content="{Binding L[SetUpSignIn]}" Click="ShowProfile">
+       <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Style.Triggers><DataTrigger Binding="{Binding NeedsProfile}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Button.Style>
+      </Button>
+      <Button Content="{Binding L[Connect]}" Command="{Binding ConnectCommand}" Style="{StaticResource PrimaryButton}" />
+      <!-- One profile is the normal case; then there is nothing to choose, unless the connection belongs to a profile that is gone. -->
+      <StackPanel x:Name="ProfileChoice" Orientation="Horizontal" Margin="16,0,0,0">
+       <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+        <DataTrigger Binding="{Binding Profiles.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+        <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Profiles.Count}" Value="1" /><Condition Binding="{Binding NeedsProfile}" Value="False" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Collapsed" /></MultiDataTrigger>
+       </Style.Triggers></Style></StackPanel.Style>
+       <TextBlock Text="{Binding L[Profile]}" Foreground="#64748B" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0" />
+       <ComboBox Width="240" ItemsSource="{Binding Profiles}" DisplayMemberPath="Name" SelectedIndex="{Binding ProfileIndex}" AutomationProperties.Name="{Binding L[Profile]}" />
+      </StackPanel>
+     </StackPanel>
+    </StackPanel>
    </Expander>
-   <DockPanel Margin="0,10,0,0">
+   <DockPanel Margin="0,8,0,0">
     <DockPanel.Style><Style TargetType="DockPanel"><Style.Triggers><DataTrigger Binding="{Binding Libraries.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></DockPanel.Style>
-    <TextBlock DockPanel.Dock="Left" Text="{Binding L[Libraries]}" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,16,0" />
-    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-     <ItemsControl ItemsSource="{Binding Libraries}" IsEnabled="{Binding NotBusy}">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+    <!-- Top-aligned with 6 px above: the caption sits on the first line of check boxes (28 px high). -->
+    <TextBlock DockPanel.Dock="Left" Text="{Binding L[Libraries]}" FontSize="12" Foreground="#64748B" VerticalAlignment="Top" Margin="0,6,16,0" />
+    <!-- Three lines, then it scrolls vertically. The right padding keeps labels out from under the scroll bar, which is drawn over the content. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="84" Padding="0,0,14,0">
+     <ItemsControl x:Name="LibraryList" ItemsSource="{Binding Libraries}" IsEnabled="{Binding NotBusy}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Title}" IsChecked="{Binding Selected}" ToolTip="{Binding Folder}" Margin="0,2,18,2" FontSize="12" /></DataTemplate></ItemsControl.ItemTemplate>
      </ItemsControl>
     </ScrollViewer>
    </DockPanel>
-   <TextBlock Text="{Binding ScopeHint}" Style="{StaticResource ConnectionNotice}"/>
-   <TextBlock Text="{Binding MappingWarningText}" Style="{StaticResource ConnectionNotice}"/>
-   <Expander x:Name="CheckOptionsPanel" Header="{Binding L[CheckOptions]}" Margin="0,10,0,0" FontSize="12">
-    <StackPanel Margin="0,10,0,2">
-     <WrapPanel IsEnabled="{Binding NotBusy}">
-      <CheckBox IsChecked="{Binding RehashAllLocal}" Margin="0,0,24,8"><TextBlock Text="{Binding L[RehashAllLocal]}" TextWrapping="Wrap" MaxWidth="340" /></CheckBox>
-      <CheckBox IsChecked="{Binding ReadAllRemote}" Margin="0,0,24,8"><TextBlock Text="{Binding L[ReadAllRemote]}" TextWrapping="Wrap" MaxWidth="360" /></CheckBox>
-      <CheckBox IsChecked="{Binding IdleVerification}" Margin="0,0,0,8"><TextBlock Text="{Binding L[IdleVerification]}" TextWrapping="Wrap" MaxWidth="300" /></CheckBox>
-     </WrapPanel>
-     <TextBlock Text="{Binding L[SavedHashHint]}" TextWrapping="Wrap" Foreground="#64748B" />
-     <TextBlock Text="{Binding RemoteReadSummary}" TextWrapping="Wrap" Foreground="#64748B" Margin="0,6,0,0" />
-     <TextBlock Text="{Binding IdleInfo}" TextWrapping="Wrap" Foreground="#64748B" Margin="0,6,0,0" />
-    </StackPanel>
-   </Expander>
+   <TextBlock Text="{Binding ScopeHint}" Style="{StaticResource ConnectionNotice}" />
+   <TextBlock Text="{Binding MappingWarningText}" Style="{StaticResource ConnectionNotice}" />
+   <!-- With a broken startup entry the tray never starts, so only this window can say so. -->
+   <DockPanel x:Name="StartupProblem" Margin="0,8,0,0">
+    <DockPanel.Style><Style TargetType="DockPanel"><Style.Triggers><DataTrigger Binding="{Binding StartupWarning}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></DockPanel.Style>
+    <Button DockPanel.Dock="Right" Content="{Binding L[UseThisCopy]}" Command="{Binding UseThisCopyCommand}" Margin="16,0,0,0" />
+    <TextBlock Text="{Binding StartupWarning}" Foreground="#B54708" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
+   </DockPanel>
+   <TextBlock x:Name="LastCheckedLine" Text="{Binding LastCheckedText}" FontSize="12" Margin="0,8,0,0">
+    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="#64748B" /><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers></Style></TextBlock.Style>
+   </TextBlock>
    </StackPanel>
+   </ScrollViewer>
   </Border>
-  <ItemsControl Grid.Row="2" ItemsSource="{Binding SummaryStats}" Margin="0,0,-8,14">
-   <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+  <ItemsControl x:Name="SummaryTiles" Grid.Row="2" ItemsSource="{Binding SummaryStats}" Margin="0,0,-8,14">
+   <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
    <ItemsControl.ItemTemplate><DataTemplate>
     <Border Background="White" CornerRadius="8" BorderBrush="#E2E8F0" BorderThickness="1" Margin="0,0,8,0" Padding="14,10">
      <StackPanel><TextBlock Text="{Binding Text}" FontSize="23" FontWeight="SemiBold" Foreground="{Binding Color}" />
@@ -135,9 +152,9 @@
     </Border>
    </DataTemplate></ItemsControl.ItemTemplate>
   </ItemsControl>
-  <Grid Grid.Row="3" Margin="0,0,0,12">
+  <Grid x:Name="Toolbar" Grid.Row="3" Margin="0,0,0,12">
    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="190" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <Button Content="{Binding L[Compare]}" Command="{Binding ScanCommand}" Style="{StaticResource PrimaryButton}" />
+   <Button Content="{Binding L[Compare]}" Command="{Binding ScanCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,12,0" />
    <Grid Grid.Column="1" Margin="0,0,12,0">
     <TextBox Text="{Binding Filter,UpdateSourceTrigger=PropertyChanged,Delay=200}" ToolTip="{Binding L[FilterHint]}" AutomationProperties.Name="{Binding L[FilterHint]}" />
     <TextBlock Text="{Binding L[FilterHint]}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0" Foreground="#64748B" FontSize="13">
@@ -154,36 +171,41 @@
    </StackPanel>
   </Grid>
   <Grid Grid.Row="4">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="470" /><ColumnDefinition Width="12" /><ColumnDefinition Width="1.1*" MinWidth="240" /></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="470" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <DataGrid x:Name="FilesGrid" ItemsSource="{Binding FilesView}" SelectedItem="{Binding SelectedRow}" AutoGenerateColumns="False"
     CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="True" SelectionMode="Single"
     EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-    ScrollViewer.CanContentScroll="True" RowHeight="40" HeadersVisibility="Column" ColumnHeaderStyle="{StaticResource HeaderStyle}"
+    ScrollViewer.CanContentScroll="True" RowHeight="40" HeadersVisibility="Column" ColumnHeaderStyle="{StaticResource HeaderStyle}" CellStyle="{StaticResource FileCell}"
     BorderBrush="#E2E8F0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF1F5" Background="White" Foreground="#172C43">
-    <DataGrid.CellStyle><Style TargetType="DataGridCell">
-     <Setter Property="Foreground" Value="#172C43" /><Setter Property="BorderThickness" Value="0" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
-     <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#E8F5F7" /><Setter Property="Foreground" Value="#172C43" /></Trigger></Style.Triggers>
-    </Style></DataGrid.CellStyle>
     <DataGrid.RowStyle><Style TargetType="DataGridRow"><Setter Property="Background" Value="White" /><Setter Property="Foreground" Value="#172C43" /><Setter Property="ToolTip" Value="{Binding Path}" /></Style></DataGrid.RowStyle>
     <DataGrid.Columns>
-     <DataGridTemplateColumn Width="40" CanUserSort="False"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+     <DataGridTemplateColumn Width="40" MinWidth="40" CanUserSort="False">
+      <!-- A click anywhere in this cell ticks the file and does not select the row, so the details pane stays as it is. -->
+      <DataGridTemplateColumn.CellStyle><Style TargetType="DataGridCell" BasedOn="{StaticResource FileCell}"><EventSetter Event="PreviewMouseLeftButtonDown" Handler="TickCellClicked" /></Style></DataGridTemplateColumn.CellStyle>
+      <DataGridTemplateColumn.CellTemplate><DataTemplate>
       <CheckBox IsChecked="{Binding Selected,UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" VerticalAlignment="Center" />
      </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-     <DataGridTemplateColumn Header="{Binding Data.L[ColumnStatus],Source={StaticResource VmProxy}}" Width="165" SortMemberPath="StatusRank">
+     <DataGridTemplateColumn Header="{Binding Data.L[ColumnStatus],Source={StaticResource VmProxy}}" Width="165" MinWidth="148" SortMemberPath="StatusRank">
       <DataGridTemplateColumn.CellTemplate><DataTemplate><Border Background="{Binding StatusBackground}" CornerRadius="4" Padding="8,4" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0">
        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusColor}" FontSize="12" FontWeight="Medium" />
       </Border></DataTemplate></DataGridTemplateColumn.CellTemplate>
      </DataGridTemplateColumn>
-     <DataGridTextColumn Header="{Binding Data.L[ColumnPath],Source={StaticResource VmProxy}}" Binding="{Binding Path}" ElementStyle="{StaticResource CellText}" Width="*" MinWidth="230" IsReadOnly="True" />
-     <DataGridTextColumn Header="{Binding Data.L[ColumnLocal],Source={StaticResource VmProxy}}" Binding="{Binding LocalSize}" SortMemberPath="LocalBytes" ElementStyle="{StaticResource CellText}" Width="90" IsReadOnly="True" />
-     <DataGridTextColumn Header="SharePoint" Binding="{Binding RemoteSize}" SortMemberPath="RemoteBytes" ElementStyle="{StaticResource CellText}" Width="100" IsReadOnly="True" />
-     <DataGridTextColumn Header="{Binding Data.L[ColumnReuse],Source={StaticResource VmProxy}}" Binding="{Binding Reuse}" ElementStyle="{StaticResource CellText}" Width="90" IsReadOnly="True" />
+     <DataGridTextColumn Header="{Binding Data.L[ColumnPath],Source={StaticResource VmProxy}}" Binding="{Binding Path}" ElementStyle="{StaticResource CellText}" Width="*" MinWidth="150" IsReadOnly="True" />
+     <DataGridTextColumn Header="{Binding Data.L[ColumnLocal],Source={StaticResource VmProxy}}" Binding="{Binding LocalSize}" SortMemberPath="LocalBytes" ElementStyle="{StaticResource CellText}" Width="90" MinWidth="86" IsReadOnly="True" />
+     <DataGridTextColumn Header="SharePoint" Binding="{Binding RemoteSize}" SortMemberPath="RemoteBytes" ElementStyle="{StaticResource CellText}" Width="100" MinWidth="92" IsReadOnly="True" />
     </DataGrid.Columns>
    </DataGrid>
-   <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" Background="Transparent" />
-   <Border Grid.Column="2" Style="{StaticResource Card}">
-    <DockPanel><TextBlock DockPanel.Dock="Top" Text="{Binding L[Details]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,14" />
-     <ScrollViewer VerticalScrollBarVisibility="Auto">
+   <!-- An Auto column gives its width back when the pane collapses. -->
+   <Border x:Name="DetailsPane" Grid.Column="1" Width="340" Margin="12,0,0,0">
+    <Border.Style><Style TargetType="Border" BasedOn="{StaticResource Card}"><Style.Triggers><DataTrigger Binding="{Binding SelectedRow}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Border.Style>
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Top" Margin="0,-4,0,8">
+      <Button x:Name="DetailsClose" DockPanel.Dock="Right" Click="CloseDetails" Style="{StaticResource IconButton}" Margin="8,0,-6,0" ToolTip="{Binding L[Close]}" AutomationProperties.Name="{Binding L[Close]}">
+       <Path Data="M 1,1 L 9,9 M 9,1 L 1,9" Width="10" Height="10" Stroke="{StaticResource Muted}" StrokeThickness="1.6" />
+      </Button>
+      <TextBlock Text="{Binding L[Details]}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
+     </DockPanel>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,14,0">
       <StackPanel>
        <TextBlock Text="{Binding SelectedPath}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,10" />
        <StackPanel Margin="0,0,0,10">
@@ -207,31 +229,34 @@
     </DockPanel>
    </Border>
   </Grid>
-  <Border Grid.Row="5" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,14">
+  <Border x:Name="BottomCard" Grid.Row="5" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,14">
    <StackPanel>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="180" Margin="0,0,0,6">
+    <ScrollViewer x:Name="ErrorArea" VerticalScrollBarVisibility="Auto" MaxHeight="180" Margin="0,0,0,10" Padding="0,0,14,0">
      <ScrollViewer.Style><Style TargetType="ScrollViewer"><Style.Triggers><DataTrigger Binding="{Binding Error}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></ScrollViewer.Style>
-     <TextBlock Text="{Binding Error}" Foreground="#B42318" TextWrapping="Wrap" />
+     <TextBlock x:Name="ErrorText" Text="{Binding Error}" Foreground="#B42318" TextWrapping="Wrap" />
     </ScrollViewer>
     <Expander Header="{Binding L[TechnicalDetails]}" Margin="0,0,0,10">
      <Expander.Style><Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}"><Style.Triggers><DataTrigger Binding="{Binding ErrorDetail}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Expander.Style>
-     <DockPanel MaxHeight="170" Margin="0,8,0,0"><Button DockPanel.Dock="Right" Content="{Binding L[CopyError]}" Command="{Binding CopyErrorCommand}" VerticalAlignment="Top" Margin="8,0,0,0" />
+     <DockPanel x:Name="ErrorDetailPanel" MaxHeight="170" Margin="0,8,0,0"><Button DockPanel.Dock="Right" Content="{Binding L[CopyError]}" Command="{Binding CopyErrorCommand}" VerticalAlignment="Top" Margin="8,0,0,0" />
       <TextBox Text="{Binding ErrorDetail,Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11" />
      </DockPanel>
     </Expander>
     <Grid>
-     <Grid.ColumnDefinitions><ColumnDefinition Width="265" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="265" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
      <StackPanel><TextBlock Text="{Binding L[Overwrite]}" Foreground="#64748B" FontSize="12" Margin="0,0,0,7" />
-      <ComboBox SelectedIndex="{Binding ModeIndex}" IsEnabled="{Binding NotBusy}"><ComboBoxItem Content="{Binding L[KeepLocal]}" /><ComboBoxItem Content="{Binding L[SelectFiles]}" /><ComboBoxItem Content="{Binding L[ReplaceAll]}" /></ComboBox>
+      <ComboBox x:Name="ModeBox" SelectedIndex="{Binding ModeIndex}" IsEnabled="{Binding NotBusy}" AutomationProperties.Name="{Binding L[Overwrite]}"><ComboBoxItem Content="{Binding L[KeepLocal]}" /><ComboBoxItem Content="{Binding L[SelectFiles]}" /><ComboBoxItem Content="{Binding L[ReplaceAll]}" /></ComboBox>
      </StackPanel>
-     <TextBlock Grid.Column="1" Text="{Binding Estimate}" TextWrapping="Wrap" FontSize="12" LineHeight="21" VerticalAlignment="Bottom" Margin="20,0,16,1" />
-     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">
-      <Button Content="{Binding L[Apply]}" Command="{Binding ApplyCommand}" Style="{StaticResource PrimaryButton}" ToolTip="{Binding L[BackupNotice]}" ToolTipService.ShowOnDisabled="True" />
-      <Button Content="{Binding L[Stop]}" Command="{Binding CancelCommand}" /><Button Content="{Binding L[Reports]}" Command="{Binding OpenReportsCommand}" Margin="0" />
+     <!-- This window only and never saved; the rules and the lasting switch are under Settings. 8 px below the 24 px box: the centre line of the 40 px list. -->
+     <CheckBox x:Name="SkipFoldersBox" Grid.Column="1" Content="{Binding SkipFoldersLabel}" IsChecked="{Binding SkipFolders}" IsEnabled="{Binding CanSkipFolders}" ToolTip="{Binding SkipFoldersHint}" ToolTipService.ShowOnDisabled="True" VerticalAlignment="Bottom" Margin="16,0,0,8" />
+     <!-- 12 px below one 16 px line puts the text on the centre line of the 40 px list and buttons. -->
+     <TextBlock x:Name="EstimateLine" Grid.Column="2" Text="{Binding Estimate}" ToolTip="{Binding EstimateDetail}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Bottom" Margin="20,0,16,12" />
+     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Bottom">
+      <Button x:Name="ApplyButton" Content="{Binding L[Apply]}" Command="{Binding ApplyCommand}" Style="{StaticResource PrimaryButton}" ToolTip="{Binding L[BackupNotice]}" ToolTipService.ShowOnDisabled="True" />
+      <Button x:Name="StopButton" Content="{Binding L[Stop]}" Command="{Binding CancelCommand}" Margin="0" />
      </StackPanel>
     </Grid>
     <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent,Mode=OneWay}" IsIndeterminate="{Binding Indeterminate,Mode=OneWay}" Height="4" Margin="0,12,0,8" Foreground="#126A70" />
-    <DockPanel><TextBlock DockPanel.Dock="Left" Text="{Binding StatusText}" FontWeight="Medium" FontSize="12" Margin="0,0,16,0" />
+    <DockPanel><TextBlock x:Name="StatusLine" DockPanel.Dock="Left" Text="{Binding StatusText}" FontWeight="Medium" FontSize="12" Margin="0,0,16,0" />
      <TextBlock Text="{Binding ProgressPath}" Foreground="#64748B" TextTrimming="CharacterEllipsis" FontSize="12" />
     </DockPanel>
    </StackPanel>

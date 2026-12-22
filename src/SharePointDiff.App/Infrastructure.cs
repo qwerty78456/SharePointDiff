@@ -4,6 +4,7 @@ using System.Resources;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using System.Windows;
+using System.Windows.Threading;
 using SharePointDiff.Core;
 
 namespace SharePointDiff.App;
@@ -57,6 +58,13 @@ public sealed class ViewModelProxy : Freezable
     protected override Freezable CreateInstanceCore() => new ViewModelProxy();
 }
 
+internal static class MemoryReliefExtensions
+{
+    /// <summary>Runs <see cref="MemoryRelief"/> once the dispatcher is idle: by then the finished handlers, the replaced rows and a closed window
+    /// no longer refer to the data they worked on.</summary>
+    public static void RelieveMemoryWhenIdle(this Dispatcher dispatcher) =>
+        dispatcher.BeginInvoke(() => { _ = MemoryRelief.AfterOperationAsync(); }, DispatcherPriority.ApplicationIdle);
+}
 /// <summary>Throttle before posting to WPF rather than filling its queue with discarded callbacks.</summary>
 internal sealed class ThrottledProgress(IProgress<OperationProgress> target) : IProgress<OperationProgress>
 {

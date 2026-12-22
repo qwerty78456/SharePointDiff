@@ -13,12 +13,25 @@ public enum HashBasis { Fresh, Saved }
 public sealed record LocalFile(string RelativePath, string FullPath, FileHashes Hashes, DateTime LastWriteUtc,
     HashBasis HashBasis = HashBasis.Fresh, DateTimeOffset? LastHashedAt = null, FileIdentity? Identity = null);
 public sealed record ScanOptions(bool RehashAllLocal = false, bool ReadAllRemote = false, bool Background = false);
-public sealed record MetadataSnapshot(JsonElement Fields, JsonElement DisplayValues, JsonElement Columns, bool Complete, string? Error = null, DateTimeOffset? ObservedAt = null);
+public sealed record MetadataSnapshot(JsonElement Fields, JsonElement DisplayValues, JsonElement Columns, bool Complete, string? Error = null, DateTimeOffset? ObservedAt = null)
+{
+    // Kept as text: a scan and the manifest hold these for every file. Each read parses, so read once into a local.
+    private readonly PackedJson values = new(Fields, DisplayValues);
+    public JsonElement Fields { get => values.First; init => values = new(value, values.Second); }
+    public JsonElement DisplayValues { get => values.Second; init => values = new(values.First, value); }
+    internal PackedJson Values => values;
+}
 public sealed record RemoteFile(
     string SiteUrl, string LibraryId, string DriveId, string ItemId, string ListItemId,
     string RelativePath, string Name, long Size, string? QuickXorHash, string ETag,
     DateTimeOffset Created, DateTimeOffset Modified, string WebUrl, JsonElement Basic,
-    MetadataSnapshot Metadata);
+    [property: System.Text.Json.Serialization.JsonPropertyOrder(2)] MetadataSnapshot Metadata)
+{
+    private readonly PackedJson basic = new(Basic);
+    /// <summary>The Graph drive item, kept as text like the metadata values. The order keeps it before Metadata in every file, as when it was a positional property.</summary>
+    [System.Text.Json.Serialization.JsonPropertyOrder(1)] public JsonElement Basic { get => basic.First; init => basic = new(value); }
+    internal PackedJson PackedBasic => basic;
+}
 public sealed record LibraryReadInfo(string LibraryId, bool Incremental, DateTimeOffset FullReadAt);
 public sealed record RemoteInventory(IReadOnlyList<RemoteFile> Files, IReadOnlyList<string> Folders, IReadOnlyList<OperationIssue> Issues,
     bool SnapshotChanged = true, IReadOnlyList<LibraryReadInfo>? Reads = null)
@@ -61,6 +74,12 @@ public sealed record CheckSummary(int NewFiles, long NewBytes, int Updates, long
 public sealed record CheckOutcome(ScanResult Scan, IReadOnlyList<LibraryInfo> Libraries, IReadOnlyList<LibraryInfo> NewLibraries, CheckSummary Summary, IReadOnlySet<string> LocallyChangedKeys)
 {
     public IReadOnlyList<LibraryMappingWarning> MappingWarnings { get; init; } = [];
+    /// <summary>The entries behind <see cref="Summary"/>: Scan.Entries without the files in skipped folders. Sync plans from these;
+    /// the engine still gets the complete Scan, because retention keeps only cached content that the scan refers to.</summary>
+    public IReadOnlyList<DiffEntry> Active { get => field ?? Scan.Entries; init; }
+    public int Skipped => Scan.Entries.Count - Active.Count;
+    /// <summary>What Sync may touch: counted by this check and not skipped by the rules in force now. Never more than <see cref="Active"/>.</summary>
+    public IReadOnlyList<DiffEntry> ActiveUnder(SkipFolderSettings? now) => SkipFolderMatcher.Create(now, Scan.SiteUrl, Libraries).Active(Active);
 }
 public sealed record WorkItem(DiffEntry Entry, bool Replace);
 public sealed record SyncPlan(IReadOnlyList<WorkItem> Items, int Reused, long NetworkBytes, long BackupBytes)

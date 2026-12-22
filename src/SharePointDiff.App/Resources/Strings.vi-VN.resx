@@ -6,12 +6,6 @@
   <resheader name="version">
     <value>2.0</value>
   </resheader>
-  <data name="Subtitle" xml:space="preserve">
-    <value>Đối chiếu bằng hash. Tải đúng phần thiếu. Bản gốc luôn được bảo toàn.</value>
-  </data>
-  <data name="Language" xml:space="preserve">
-    <value>Ngôn ngữ</value>
-  </data>
   <data name="Connection" xml:space="preserve">
     <value>Kết nối &amp; thư mục</value>
   </data>
@@ -25,7 +19,7 @@
     <value>Chọn thư mục</value>
   </data>
   <data name="Connect" xml:space="preserve">
-    <value>Kết nối</value>
+    <value>Đăng nhập &amp; kết nối</value>
   </data>
   <data name="Compare" xml:space="preserve">
     <value>So sánh</value>
@@ -36,9 +30,6 @@
   <data name="New" xml:space="preserve">
     <value>Thêm</value>
   </data>
-  <data name="EditProfile" xml:space="preserve">
-    <value>Chỉnh hồ sơ đăng nhập</value>
-  </data>
   <data name="ProfileName" xml:space="preserve">
     <value>Tên hồ sơ</value>
   </data>
@@ -47,9 +38,6 @@
   </data>
   <data name="SaveProfile" xml:space="preserve">
     <value>Lưu hồ sơ</value>
-  </data>
-  <data name="ReadOnlyNotice" xml:space="preserve">
-    <value>Chỉ đọc SharePoint • Đăng nhập qua Microsoft • Không lưu mật khẩu</value>
   </data>
   <data name="Libraries" xml:space="preserve">
     <value>Thư viện</value>
@@ -61,7 +49,7 @@
     <value>Tất cả tệp</value>
   </data>
   <data name="Differences" xml:space="preserve">
-    <value>Khác dung lượng/hash</value>
+    <value>Khác với SharePoint</value>
   </data>
   <data name="NeedsAttention" xml:space="preserve">
     <value>Chưa xác minh / lỗi</value>
@@ -81,14 +69,8 @@
   <data name="ColumnLocal" xml:space="preserve">
     <value>Máy tính</value>
   </data>
-  <data name="ColumnReuse" xml:space="preserve">
-    <value>Dùng lại</value>
-  </data>
   <data name="Details" xml:space="preserve">
     <value>Thông tin tệp</value>
-  </data>
-  <data name="DetailsHint" xml:space="preserve">
-    <value>Chọn một tệp để xem hash và thông tin trên SharePoint.</value>
   </data>
   <data name="Overwrite" xml:space="preserve">
     <value>Xử lý tệp khác biệt</value>
@@ -103,29 +85,22 @@
     <value>Ghi đè tất cả tệp khác biệt</value>
   </data>
   <data name="Apply" xml:space="preserve">
-    <value>Thực hiện</value>
+    <value>Tải về máy</value>
   </data>
   <data name="Stop" xml:space="preserve">
     <value>Dừng</value>
   </data>
-  <data name="Reports" xml:space="preserve">
-    <value>Báo cáo</value>
-  </data>
   <data name="BackupNotice" xml:space="preserve">
     <value>Trước khi thay tệp trên máy, ứng dụng luôn sao lưu bản cũ. Mỗi tệp giữ 3 bản SharePoint cũ gần nhất; bản có sửa đổi riêng trên máy không bị tự xoá. Tệp chỉ có trên máy được giữ nguyên.</value>
   </data>
-  <data name="Summary" xml:space="preserve">
-    <value>{0:N0} tệp  •  Khớp: {1:N0}  •  Thiếu: {2:N0}  •  Khác: {3:N0}  •  Chỉ có trên máy: {4:N0}  •  Cần xem: {5:N0}</value>
-  </data>
   <data name="Estimate" xml:space="preserve">
-    <value>Tải mới: {0:N0}  •  Ghi đè: {1:N0}  •  Dùng lại: {2:N0}
-Dung lượng tải dự kiến: {3}  •  Sao lưu: {4}</value>
+    <value>Sẽ tải {0:N0} tệp mới, thay {1:N0} tệp · khoảng {2}</value>
   </data>
   <data name="ChooseFolder" xml:space="preserve">
     <value>Chọn thư mục để đối chiếu với SharePoint</value>
   </data>
   <data name="StatusMatch" xml:space="preserve">
-    <value>Khớp hash</value>
+    <value>Giống SharePoint</value>
   </data>
   <data name="StatusMissingLocal" xml:space="preserve">
     <value>Thiếu ở máy</value>
@@ -134,19 +109,16 @@ Dung lượng tải dự kiến: {3}  •  Sao lưu: {4}</value>
     <value>Khác dung lượng</value>
   </data>
   <data name="StatusDifferentHash" xml:space="preserve">
-    <value>Khác hash</value>
+    <value>Khác nội dung</value>
   </data>
   <data name="StatusLocalOnly" xml:space="preserve">
     <value>Chỉ có trên máy</value>
   </data>
   <data name="StatusUnverified" xml:space="preserve">
-    <value>Chưa xác minh hash</value>
+    <value>Chưa xác minh</value>
   </data>
   <data name="StatusError" xml:space="preserve">
     <value>Lỗi / xung đột</value>
-  </data>
-  <data name="ReuseYes" xml:space="preserve">
-    <value>Có bản sẵn</value>
   </data>
   <data name="LocalHash" xml:space="preserve">
     <value>QuickXorHash trên máy</value>
@@ -176,19 +148,19 @@ Dung lượng tải dự kiến: {3}  •  Sao lưu: {4}</value>
     <value>Đang đọc thư viện {0}/{1}…</value>
   </data>
   <data name="Hashing" xml:space="preserve">
-    <value>Đang tính hash {0:N0}/{1:N0}…</value>
+    <value>Đang đọc tệp trên máy {0:N0}/{1:N0}…</value>
   </data>
   <data name="Downloading" xml:space="preserve">
     <value>Đang tải tệp…</value>
   </data>
   <data name="Applying" xml:space="preserve">
-    <value>Đang cập nhật {0}/{1}…</value>
+    <value>Đang tải về {0}/{1}…</value>
   </data>
   <data name="ScanComplete" xml:space="preserve">
-    <value>Đã đối chiếu {0:N0} tệp</value>
+    <value>Đã so sánh {0:N0} tệp</value>
   </data>
   <data name="ApplyComplete" xml:space="preserve">
-    <value>Đã cập nhật {0}/{1} tệp</value>
+    <value>Đã tải xong {0}/{1} tệp</value>
   </data>
   <data name="Cancelled" xml:space="preserve">
     <value>Đã dừng • Các bản đã hoàn tất được giữ lại</value>
@@ -213,7 +185,7 @@ Tệp chỉ có trên máy: giữ nguyên.</value>
     <value>Link không hợp lệ. Nhập URL site HTTPS trên SharePoint Online, không phải link chia sẻ tệp.</value>
   </data>
   <data name="ErrorInvalidProfile" xml:space="preserve">
-    <value>Chọn hoặc lưu hồ sơ có Tenant ID và Entra Client ID hợp lệ trước khi kết nối.</value>
+    <value>Chưa chọn hồ sơ đăng nhập hợp lệ. Chọn hồ sơ cạnh nút “Đăng nhập &amp; kết nối”, hoặc tạo hồ sơ trong Cài đặt → Đăng nhập và hồ sơ…</value>
   </data>
   <data name="ErrorInvalidRoot" xml:space="preserve">
     <value>Thư mục trên máy chưa tồn tại hoặc không dùng được. Hãy chọn thư mục khác.</value>
@@ -317,32 +289,31 @@ Tệp chỉ có trên máy: giữ nguyên.</value>
   <data name="ErrorSettingsRead" xml:space="preserve"><value>Không đọc được cấu hình. Xem lỗi chi tiết trước khi sửa hoặc thử lại.</value></data>
   <data name="LogWriteFailed" xml:space="preserve"><value>Không ghi được tệp log</value></data>
   <data name="StatTotal" xml:space="preserve"><value>Tổng tệp</value></data>
-  <data name="StatMatch" xml:space="preserve"><value>Khớp hash</value></data>
   <data name="StatMissing" xml:space="preserve"><value>Thiếu ở máy</value></data>
   <data name="StatDifferent" xml:space="preserve"><value>Khác biệt</value></data>
   <data name="StatLocal" xml:space="preserve"><value>Chỉ có trên máy</value></data>
   <data name="StatReview" xml:space="preserve"><value>Cần kiểm tra</value></data>
-  <data name="HashDetails" xml:space="preserve"><value>Hash &amp; bản ghi gốc</value></data>
+  <data name="HashDetails" xml:space="preserve"><value>Chi tiết kỹ thuật</value></data>
   <data name="ErrorWorkspaceBusy" xml:space="preserve"><value>Một lần so sánh hoặc đồng bộ khác đang dùng thư mục này. Chờ nó xong rồi thử lại.</value></data>
   <data name="ErrorStaleInstallTemp" xml:space="preserve"><value>Tệp tạm còn sót từ một lần đồng bộ bị ngắt. Tệp này không được so sánh hay tự xoá; hãy kiểm tra rồi tự xoá.</value></data>
   <data name="ErrorNoLibrariesSelected" xml:space="preserve"><value>Chưa chọn thư viện nào cho site này. Mở cửa sổ chính, tích thư viện cần đối chiếu rồi bấm So sánh.</value></data>
   <data name="ErrorAgentNotReady" xml:space="preserve"><value>Danh sách thư viện đã lưu cho site và thư mục này bị thiếu hoặc bị hỏng. Hãy bấm So sánh trong cửa sổ chính để lưu lại.</value></data>
-  <data name="ErrorBackgroundCheckOff" xml:space="preserve"><value>Kiểm tra khi đăng nhập Windows đang tắt. Muốn dùng, mở cửa sổ chính, So sánh xong không có vấn đề rồi bật "Kiểm tra thay đổi khi đăng nhập Windows"; nếu không, chọn Thoát trong menu khay.</value></data>
+  <data name="ErrorBackgroundCheckOff" xml:space="preserve"><value>Kiểm tra khi đăng nhập Windows đang tắt. Muốn dùng, mở cửa sổ chính, So sánh xong không có vấn đề rồi bật "Kiểm tra thay đổi khi đăng nhập Windows" trong Cài đặt; nếu không, chọn Thoát trong menu khay.</value></data>
   <data name="ErrorPinnedTargetChanged" xml:space="preserve"><value>Kết nối hoặc nhóm thư viện đã ghim đã đổi sau lần kiểm tra này nên chưa tải tệp nào. Bấm Thử lại để kiểm tra đích hiện tại.</value></data>
   <data name="ErrorRequestTimeout" xml:space="preserve"><value>SharePoint không phản hồi kịp. Mạng có thể đang chậm; thử lại sau.</value></data>
   <data name="ErrorServiceUnavailable" xml:space="preserve"><value>SharePoint đang bận hoặc tạm thời không truy cập được. Thử lại sau.</value></data>
   <data name="ErrorSignInRequired" xml:space="preserve"><value>Cần đăng nhập Microsoft. Bấm Đăng nhập; trình duyệt chỉ mở khi bạn bấm.</value></data>
-  <data name="ErrorTokenCacheUnavailable" xml:space="preserve"><value>Không đọc hoặc lưu được thông tin đăng nhập trên máy. Hãy đăng nhập lại. Nếu vẫn lỗi, bấm Quên đăng nhập rồi thử lại.</value></data>
+  <data name="ErrorTokenCacheUnavailable" xml:space="preserve"><value>Không đọc hoặc lưu được thông tin đăng nhập trên máy. Hãy đăng nhập lại. Nếu vẫn lỗi, mở Cài đặt → Đăng nhập và hồ sơ…, bấm “Đăng xuất khỏi máy này” rồi thử lại.</value></data>
   <data name="ErrorAuthNetworkFailed" xml:space="preserve"><value>Không kết nối được máy chủ đăng nhập Microsoft. Kiểm tra mạng rồi thử lại.</value></data>
   <data name="ErrorWriteScopedApp" xml:space="preserve"><value>Không lưu đăng nhập vì app có quyền thay đổi dữ liệu hoặc chưa đọc được danh sách quyền. Xem danh sách quyền trong thông báo.</value></data>
   <data name="ErrorDownloadStalled" xml:space="preserve"><value>Lượt tải ngừng nhận dữ liệu. Phần đã tải được giữ lại và sẽ tải tiếp lần sau.</value></data>
   <data name="ErrorDownloadInterrupted" xml:space="preserve"><value>Kết nối tải bị ngắt. Phần đã tải được giữ lại và sẽ tải tiếp lần sau.</value></data>
   <data name="ErrorStartupRegistrationFailed" xml:space="preserve"><value>Không thay đổi được mục khởi động cùng Windows.</value></data>
   <data name="FilterLocallyChanged" xml:space="preserve"><value>Đã sửa trên máy</value></data>
-  <data name="ForgetSignIn" xml:space="preserve"><value>Quên đăng nhập</value></data>
-  <data name="ForgetSignInHint" xml:space="preserve"><value>Xoá thông tin đăng nhập Microsoft đã lưu trên máy cho cấu hình đang chọn.</value></data>
+  <data name="ForgetSignIn" xml:space="preserve"><value>Đăng xuất khỏi máy này</value></data>
+  <data name="ForgetSignInHint" xml:space="preserve"><value>Xoá đăng nhập Microsoft đã lưu trên máy này cho hồ sơ đang chọn.</value></data>
   <data name="SignInForgotten" xml:space="preserve"><value>Đã xoá thông tin đăng nhập lưu trên máy.</value></data>
-  <data name="TrayOpen" xml:space="preserve"><value>Mở SharePoint Diff</value></data>
+  <data name="TrayOpen" xml:space="preserve"><value>Mở cửa sổ chính</value></data>
   <data name="TrayCheckNow" xml:space="preserve"><value>Kiểm tra ngay</value></data>
   <data name="TraySignIn" xml:space="preserve"><value>Đăng nhập…</value></data>
   <data name="TrayExit" xml:space="preserve"><value>Thoát</value></data>
@@ -359,8 +330,8 @@ Tệp chỉ có trên máy: giữ nguyên.</value>
   <data name="TrayProblem" xml:space="preserve"><value>Chưa kiểm tra được. Bấm biểu tượng để xem.</value></data>
   <data name="TrayIdle" xml:space="preserve"><value>Đã dừng</value></data>
   <data name="BalloonSignInTitle" xml:space="preserve"><value>Cần đăng nhập Microsoft</value></data>
-  <data name="BalloonSignInText" xml:space="preserve"><value>SharePoint Diff chưa kiểm tra được thay đổi. Bấm để đăng nhập; trình duyệt chỉ mở khi bạn bấm.</value></data>
-  <data name="BalloonDoneTitle" xml:space="preserve"><value>SharePoint Diff đã đồng bộ xong</value></data>
+  <data name="BalloonSignInText" xml:space="preserve"><value>Chưa kiểm tra được thay đổi trên SharePoint. Bấm để đăng nhập; trình duyệt chỉ mở khi bạn bấm.</value></data>
+  <data name="BalloonDoneTitle" xml:space="preserve"><value>Đã đồng bộ xong</value></data>
   <data name="BalloonDone" xml:space="preserve"><value>Đã cài và xác minh {0:N0} tệp, {1:N0} lỗi. Bấm để mở báo cáo.</value></data>
   <data name="BalloonCancelled" xml:space="preserve"><value>Đã dừng đồng bộ. Tệp đã xong được giữ; phần còn lại tải tiếp lần sau.</value></data>
   <data name="BalloonStoppedForSignIn" xml:space="preserve"><value>Cần đăng nhập lại để tiếp tục đồng bộ. Bấm thông báo này để mở trang đăng nhập Microsoft.</value></data>
@@ -420,12 +391,10 @@ Các quyền đăng nhập cơ bản được phép đi kèm: openid, profile, e
   <data name="ErrorMetadataStoreCorrupt" xml:space="preserve"><value>Thông tin đã lưu bị hỏng, thiếu sơ đồ cột hoặc có định dạng không hỗ trợ. Chưa tiếp tục cập nhật; xem tệp gây lỗi trong chi tiết.</value></data>
   <data name="ErrorCommitPathConflict" xml:space="preserve"><value>Có chương trình khác đổi tệp đích trong lúc cập nhật. Đã giữ các bản liên quan; xem đường dẫn trong chi tiết trước khi khôi phục.</value></data>
   <data name="ErrorHashCacheInvalid" xml:space="preserve"><value>Bộ nhớ hash đã lưu bị hỏng. Sẽ đọc lại nội dung để tính hash; không dùng kết quả cũ.</value></data>
-  <data name="ErrorHashCacheMismatch" xml:space="preserve"><value>Kiểm tra khi máy rảnh phát hiện nội dung không khớp hash đã lưu. Cần so sánh lại trước khi cập nhật.</value></data>
-  <data name="CheckOptions" xml:space="preserve"><value>Tùy chọn kiểm tra</value></data>
+  <data name="ErrorHashCacheMismatch" xml:space="preserve"><value>Có tệp trên máy đã thay đổi sau lần so sánh trước. Hãy bấm So sánh lại trước khi tải về.</value></data>
   <data name="RehashAllLocal" xml:space="preserve"><value>Đọc lại toàn bộ tệp để kiểm tra</value></data>
   <data name="ReadAllRemote" xml:space="preserve"><value>Đọc lại toàn bộ danh sách và thông tin SharePoint</value></data>
   <data name="IdleVerification" xml:space="preserve"><value>Kiểm tra sâu khi máy rảnh</value></data>
-  <data name="SavedHashHint" xml:space="preserve"><value>Mặc định dùng hash đã lưu nếu thông tin nhận dạng tệp còn khớp. Hai lựa chọn đọc lại chỉ áp dụng cho lần So sánh tiếp theo.</value></data>
   <data name="HashSummary" xml:space="preserve"><value>Hash đã lưu: {0:N0} tệp · Vừa tính: {1:N0} tệp</value></data>
   <data name="IoSummary" xml:space="preserve"><value>Đọc nội dung: {0} · Ghi thông tin: {1} · Yêu cầu API: {2:N0}</value></data>
   <data name="HashBasisLabel" xml:space="preserve"><value>Hash lấy từ đâu</value></data>
@@ -454,7 +423,7 @@ Các quyền đăng nhập cơ bản được phép đi kèm: openid, profile, e
     <value>Đang kiểm tra lại tệp…</value>
   </data>
   <data name="FileRechecked" xml:space="preserve">
-    <value>Đã kiểm tra lại. Xem kết quả trước khi thực hiện.</value>
+    <value>Đã kiểm tra lại. Xem kết quả trước khi tải về.</value>
   </data>
   <data name="ErrorDownloadSizeMismatch" xml:space="preserve">
     <value>Dung lượng bản tải khác số SharePoint đã báo. Ứng dụng đã dừng trước khi cài tệp.</value>
@@ -569,7 +538,7 @@ Các quyền đăng nhập cơ bản được phép đi kèm: openid, profile, e
   <data name="ErrorImportProfileConflict" xml:space="preserve"><value>Tên hồ sơ đã được dùng cho một ứng dụng Entra khác.</value></data>
   <data name="MissingFolderHint" xml:space="preserve"><value>Thư mục này không còn ở đường dẫn đã lưu. Hãy chọn lại thư mục.</value></data>
   <data name="MissingScope" xml:space="preserve"><value>Không tìm thấy các thư viện sau: {0}. Hãy chọn lại thư viện trước khi so sánh.</value></data>
-  <data name="ChooseMissingProfile" xml:space="preserve"><value>Hãy tạo hoặc chọn lại hồ sơ đăng nhập cho kết nối này.</value></data>
+  <data name="ChooseMissingProfile" xml:space="preserve"><value>Hãy chọn hồ sơ đăng nhập cho kết nối này cạnh nút “Đăng nhập &amp; kết nối”, hoặc tạo hồ sơ trong Cài đặt → Đăng nhập và hồ sơ…</value></data>
   <data name="ConfirmRepair" xml:space="preserve"><value>Tạo lại tệp {0}? Ứng dụng sẽ sao lưu tệp hiện tại trước.</value></data>
   <data name="RepairCatalog" xml:space="preserve"><value>Tạo lại {0}</value></data>
   <data name="CatalogBackup" xml:space="preserve"><value>Đã lưu bản sao tại {0}</value></data>
@@ -583,7 +552,7 @@ Các quyền đăng nhập cơ bản được phép đi kèm: openid, profile, e
   <data name="LibraryMappingHistoryWarning" xml:space="preserve"><value>Thư viện {0} ({1}) từng dùng {2}. Thư mục hiện tại là {3}. Hãy kiểm tra tệp library-mappings.json trước khi đồng bộ.</value></data>
   <data name="LibraryMappingMoreWarnings" xml:space="preserve"><value>Mở Chi tiết để xem tất cả cảnh báo về thư mục thư viện.</value></data>
   <data name="Settings" xml:space="preserve"><value>Cài đặt</value></data>
-  <data name="TechnicalInfoMenu" xml:space="preserve"><value>Kiểm tra thông số kỹ thuật…</value></data>
+  <data name="TechnicalInfoMenu" xml:space="preserve"><value>Thông số kỹ thuật…</value></data>
   <data name="TechnicalInfo" xml:space="preserve"><value>Thông số kỹ thuật</value></data>
   <data name="TechnicalInfoHint" xml:space="preserve"><value>Số liệu để theo dõi và gửi kèm khi báo lỗi. Cửa sổ này chỉ đọc số liệu trên máy: không kết nối SharePoint và không thay đổi tệp nào.</value></data>
   <data name="TechMemory" xml:space="preserve"><value>Bộ nhớ của ứng dụng (cập nhật mỗi giây)</value></data>
@@ -627,4 +596,67 @@ Các quyền đăng nhập cơ bản được phép đi kèm: openid, profile, e
   <data name="TechCopied" xml:space="preserve"><value>Đã sao chép vào bộ nhớ tạm.</value></data>
   <data name="TechCopyFailed" xml:space="preserve"><value>Không sao chép được vì bộ nhớ tạm đang bận. Hãy thử lại.</value></data>
   <data name="TechRefresh" xml:space="preserve"><value>Làm mới</value></data>
+  <data name="AppName" xml:space="preserve"><value>Đồng bộ thư viện SharePoint</value></data>
+  <data name="LastChecked" xml:space="preserve"><value>Kiểm tra gần nhất: {0}</value></data>
+  <data name="ProfileNeeded" xml:space="preserve"><value>Chưa có hồ sơ đăng nhập. Bấm “Thiết lập đăng nhập” và nhập Tenant ID, Client ID do bộ phận IT cấp.</value></data>
+  <data name="SetUpSignIn" xml:space="preserve"><value>Thiết lập đăng nhập…</value></data>
+  <data name="EstimateNothing" xml:space="preserve"><value>Không có gì cần tải</value></data>
+  <data name="EstimateDetail" xml:space="preserve"><value>Dùng lại {0:N0} bản đã có trên máy (không tải lại) · Sao lưu {1} trước khi thay</value></data>
+  <data name="ProfileMenu" xml:space="preserve"><value>Đăng nhập và hồ sơ…</value></data>
+  <data name="AdvancedMenu" xml:space="preserve"><value>Nâng cao</value></data>
+  <data name="NextCompareOnly" xml:space="preserve"><value>Chỉ áp dụng cho lần So sánh tiếp theo.</value></data>
+  <data name="OpenReports" xml:space="preserve"><value>Mở thư mục báo cáo</value></data>
+  <data name="SkipRulesMenu" xml:space="preserve"><value>Bỏ qua thư mục…</value></data>
+  <data name="SkipFolders" xml:space="preserve"><value>Bỏ qua thư mục</value></data>
+  <data name="SkipFoldersCount" xml:space="preserve"><value>Bỏ qua thư mục ({0:N0} tệp)</value></data>
+  <data name="SkipFoldersHint" xml:space="preserve"><value>Tệp trong các thư mục khớp quy tắc không được liệt kê, không được tải về và không bị thay. Bỏ dấu tích để xem lại. Sửa quy tắc: Cài đặt → Bỏ qua thư mục…</value></data>
+  <data name="SkipFoldersOffHint" xml:space="preserve"><value>Đang tắt. Bật lại trong Cài đặt → Bỏ qua thư mục…</value></data>
+  <data name="CardSkipped" xml:space="preserve"><value>Bỏ qua {0:N0} tệp theo quy tắc thư mục.</value></data>
+  <data name="ReportSkipped" xml:space="preserve"><value>Bỏ qua theo quy tắc thư mục: {0:N0}</value></data>
+  <data name="TechSkipped" xml:space="preserve"><value>Tệp trong thư mục bị bỏ qua</value></data>
+  <data name="SkipRulesTitle" xml:space="preserve"><value>Bỏ qua thư mục</value></data>
+  <data name="SkipRulesEnabled" xml:space="preserve"><value>Bật bỏ qua thư mục</value></data>
+  <data name="SkipRulesNote" xml:space="preserve"><value>Khi bật, ô “Bỏ qua thư mục” ở cửa sổ chính và lần kiểm tra khi đăng nhập Windows đều theo các quy tắc này. Tệp trong thư mục bị bỏ qua không được liệt kê, không được tải về và không bị thay.</value></data>
+  <data name="SkipRecordings" xml:space="preserve"><value>Bỏ qua thư mục “Recordings” (nơi Teams lưu bản ghi cuộc họp) trong mọi thư viện</value></data>
+  <data name="SkipRulesPerLibrary" xml:space="preserve"><value>Quy tắc riêng cho từng thư viện</value></data>
+  <data name="SkipRuleNeedsConnection" xml:space="preserve"><value>Hãy kết nối tới site trước để thêm quy tắc cho thư viện của site đó.</value></data>
+  <data name="SkipRuleLibrary" xml:space="preserve"><value>Thư viện</value></data>
+  <data name="SkipRuleName" xml:space="preserve"><value>Tên thư mục</value></data>
+  <data name="SkipRuleExpression" xml:space="preserve"><value>Biểu thức cho tên thư mục</value></data>
+  <data name="SkipRuleKindText" xml:space="preserve"><value>Đúng tên</value></data>
+  <data name="SkipRuleKindRegex" xml:space="preserve"><value>Biểu thức chính quy (regex)</value></data>
+  <data name="SkipRuleRegexHint" xml:space="preserve"><value>Biểu thức phải khớp toàn bộ tên thư mục. Ví dụ: Bản ghi.* khớp mọi tên bắt đầu bằng “Bản ghi”.</value></data>
+  <data name="SkipRuleMatchCase" xml:space="preserve"><value>Phân biệt chữ hoa/thường</value></data>
+  <data name="SkipRuleMatchDiacritics" xml:space="preserve"><value>Phân biệt dấu</value></data>
+  <data name="SkipRuleAdd" xml:space="preserve"><value>Thêm quy tắc</value></data>
+  <data name="SkipRuleRemove" xml:space="preserve"><value>Xoá</value></data>
+  <data name="SkipRuleAllLibraries" xml:space="preserve"><value>Mọi thư viện</value></data>
+  <data name="SkipRuleEmpty" xml:space="preserve"><value>Hãy nhập tên thư mục hoặc biểu thức (tối đa 256 ký tự).</value></data>
+  <data name="SkipRulePath" xml:space="preserve"><value>Chỉ nhập tên một thư mục, không nhập đường dẫn.</value></data>
+  <data name="SkipRuleInvalidRegex" xml:space="preserve"><value>Biểu thức chính quy không hợp lệ hoặc dùng cú pháp không được hỗ trợ.</value></data>
+  <data name="SkipRuleMatchesAll" xml:space="preserve"><value>Biểu thức này khớp gần như mọi thư mục. Hãy viết cụ thể hơn.</value></data>
+  <data name="SkipRuleTooMany" xml:space="preserve"><value>Tối đa 200 quy tắc.</value></data>
+  <data name="SkipRulesPreview" xml:space="preserve"><value>Với kết quả so sánh đang mở: bỏ qua {0:N0} tệp.</value></data>
+  <data name="SkipRulesOtherSites" xml:space="preserve"><value>{0:N0} quy tắc của site khác được giữ nguyên.</value></data>
+  <data name="SkipRulesFallback" xml:space="preserve"><value>Hiện chỉ áp dụng quy tắc mặc định (Recordings). Có thể tạo lại tệp này trong cửa sổ Lịch sử.</value></data>
+  <data name="SaveChanges" xml:space="preserve"><value>Lưu</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Huỷ</value></data>
+  <data name="DocsMenu" xml:space="preserve"><value>Hướng dẫn và tài liệu…</value></data>
+  <data name="DocsTitle" xml:space="preserve"><value>Hướng dẫn và tài liệu</value></data>
+  <data name="DocsGuide" xml:space="preserve"><value>Hướng dẫn sử dụng</value></data>
+  <data name="DocsWhatsNew" xml:space="preserve"><value>Có gì mới trong bản {0}</value></data>
+  <data name="DocsChangelog" xml:space="preserve"><value>Các phiên bản</value></data>
+  <data name="DocsVerification" xml:space="preserve"><value>Báo cáo kiểm chứng</value></data>
+  <data name="DocsLicense" xml:space="preserve"><value>Giấy phép</value></data>
+  <data name="DocsNotices" xml:space="preserve"><value>Thư viện đi kèm</value></data>
+  <data name="DocsContents" xml:space="preserve"><value>Mục lục</value></data>
+  <data name="DocsBack" xml:space="preserve"><value>Quay lại</value></data>
+  <data name="DocsOpensBrowser" xml:space="preserve"><value>Mở trong trình duyệt: {0}</value></data>
+  <data name="DocsLinkFailed" xml:space="preserve"><value>Không mở được trình duyệt. Địa chỉ: {0}</value></data>
+  <data name="CompareStopped" xml:space="preserve"><value>Đã dừng so sánh. Bấm So sánh để tạo lại danh sách.</value></data>
+  <data name="ProfileNameNeeded" xml:space="preserve"><value>Nhập tên hồ sơ.</value></data>
+  <data name="ProfileNameUsed" xml:space="preserve"><value>Đã có hồ sơ tên này. Hãy đặt tên khác.</value></data>
+  <data name="ProfileTenantInvalid" xml:space="preserve"><value>Tenant ID / tên miền chưa đúng. Nhập đúng giá trị IT cấp, ví dụ contoso.onmicrosoft.com.</value></data>
+  <data name="ProfileClientInvalid" xml:space="preserve"><value>Client ID chưa đúng. Mã này có dạng xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx. Hãy sao chép lại từ thông tin IT cấp.</value></data>
+  <data name="SkipRulesNotSaved" xml:space="preserve"><value>Chưa lưu, vì chưa đọc được các quy tắc hiện có. Đóng cửa sổ này rồi mở lại để thử lại.</value></data>
 </root>

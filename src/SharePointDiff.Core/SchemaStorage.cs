@@ -123,14 +123,14 @@ internal sealed class SchemaStorage : IDisposable
             bool shared = columns.ValueKind == JsonValueKind.Object && columns.TryGetProperty("SchemaRef", out _);
             if (shared)
                 columns = Active.Value?.Load(columns.GetProperty("SchemaRef").GetString()!) ?? throw new OperationException("MetadataStoreCorrupt");
-            return new(item.GetProperty("Fields").Clone(), item.GetProperty("DisplayValues").Clone(), shared ? columns : columns.Clone(),
+            return new(item.GetProperty("Fields"), item.GetProperty("DisplayValues"), shared ? columns : columns.Clone(),
                 item.GetProperty("Complete").GetBoolean(), item.TryGetProperty("Error", out var error) && error.ValueKind == JsonValueKind.String ? error.GetString() : null,
                 item.TryGetProperty("ObservedAt", out var observed) && observed.ValueKind == JsonValueKind.String ? observed.GetDateTimeOffset() : null);
         }
         public override void Write(Utf8JsonWriter writer, MetadataSnapshot value, JsonSerializerOptions options)
         {
-            writer.WriteStartObject(); writer.WritePropertyName("Fields"); value.Fields.WriteTo(writer);
-            writer.WritePropertyName("DisplayValues"); value.DisplayValues.WriteTo(writer);
+            writer.WriteStartObject(); writer.WritePropertyName("Fields"); value.Values.WriteFirst(writer);
+            writer.WritePropertyName("DisplayValues"); value.Values.WriteSecond(writer);
             writer.WritePropertyName("Columns");
             if (Active.Value is { root: not null } storage)
             {

@@ -133,6 +133,7 @@ public sealed class TechnicalInfoViewModel : Observable, IDisposable
         memory.Add(new(L["TechManagedHeap"], L.Format("TechManagedHeapValue", FileRow.FormatBytes(gc.HeapSizeBytes, L.Culture), FileRow.FormatBytes(loh, L.Culture), FileRow.FormatBytes(gc.FragmentedBytes, L.Culture), gc.Index)));
         memory.Add(new(L["TechCollections"], L.Format("TechCollectionsValue", GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2))));
         memory.Add(new(L["TechRows"], Main.Rows.Count.ToString("N0", L.Culture)));
+        memory.Add(new(L["TechSkipped"], Main.SkippedCount.ToString("N0", L.Culture)));
 
         var now = new List<MetadataDisplay> { new(L["TechNow"], Main.StatusText + (Main.ProgressPath.Length > 0 ? " · " + Main.ProgressPath : "")) };
 
@@ -183,7 +184,7 @@ public sealed class TechnicalInfoViewModel : Observable, IDisposable
     internal string BuildReport()
     {
         var text = new StringBuilder();
-        text.AppendLine("SharePoint Diff " + (typeof(TechnicalInfoViewModel).Assembly.GetName().Version?.ToString(3) ?? "") + " · " + DateTimeOffset.Now.ToString("u"));
+        text.AppendLine(L["AppName"] + " (SharePointDiff) " + (typeof(TechnicalInfoViewModel).Assembly.GetName().Version?.ToString(3) ?? "") + " · " + DateTimeOffset.Now.ToString("u"));
         foreach (var section in Sections)
         {
             text.AppendLine().AppendLine("[" + section.Title + "]");

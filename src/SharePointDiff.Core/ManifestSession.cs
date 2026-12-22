@@ -146,9 +146,7 @@ public sealed class ManifestSession : IAsyncDisposable
                 string key = SafePaths.Key(e.RelativePath);
                 if (records.TryGetValue(key, out var previous) && previous.Sha256 == e.Local!.Hashes.Sha256 &&
                     previous.ETag == e.Remote!.ETag && previous.Remote.Metadata.ObservedAt == e.Remote.Metadata.ObservedAt &&
-                    JsonElement.DeepEquals(previous.Remote.Basic, e.Remote.Basic) &&
-                    JsonElement.DeepEquals(previous.Remote.Metadata.Fields, e.Remote.Metadata.Fields) &&
-                    JsonElement.DeepEquals(previous.Remote.Metadata.DisplayValues, e.Remote.Metadata.DisplayValues) &&
+                    previous.Remote.PackedBasic.Matches(e.Remote.PackedBasic) && previous.Remote.Metadata.Values.Matches(e.Remote.Metadata.Values) &&
                     SchemaHash(previous.Remote.Metadata.Columns) == SchemaHash(e.Remote.Metadata.Columns)) continue;
                 string source = records.TryGetValue(key, out var old) && old.Sha256 == e.Local!.Hashes.Sha256 && old.Source != null ? old.Source : "Matched";
                 records[key] = new(e.RelativePath, e.Local!.Hashes.Sha256, e.Remote!.QuickXorHash, e.Remote.ETag, DateTimeOffset.Now, e.Remote, source);

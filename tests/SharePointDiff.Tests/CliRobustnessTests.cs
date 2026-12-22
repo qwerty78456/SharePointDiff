@@ -316,6 +316,27 @@ public sealed class CliRobustnessTests : IDisposable
         return codes;
     }
 
+    /// <summary>The folder rules belong to the window and the tray agent. The command line reads every file of the chosen libraries,
+    /// so scripts, exit codes and saved plans do not depend on them, not even on a damaged file.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{\"Version\":1,\"Enabled\":true,\"Rules\":[{\"Pattern\":\"Recordings\"}]}")]
+    [InlineData("{ broken")]
+    public async Task CliIgnoresSkipFolders(string? rules)
+    {
+        if (rules != null) await File.WriteAllTextAsync(CatalogStore.SkipFoldersPath, rules);
+        using var mirror = new Fixture();
+        var remote = new FakeRemote();
+        remote.Add(Fixture.Remote("Docs/Recordings/x.mp4", [1, 2]), [1, 2]);
+        var compared = await Run(remote, ["compare", "--exit-code", .. Connection(mirror)]);
+        Assert.Equal(10, compared.Code);
+        var entry = Assert.Single(compared.Json.GetProperty("data").GetProperty("entries").EnumerateArray());
+        Assert.Equal(("Docs/Recordings/x.mp4", "MissingLocal"), (entry.GetProperty("path").GetString(), entry.GetProperty("status").GetString()));
+        Assert.Equal(0, (await Run(remote, ["apply", .. Connection(mirror)])).Code);
+        Assert.Equal(new byte[] { 1, 2 }, await File.ReadAllBytesAsync(Path.Combine(mirror.Root, "Docs", "Recordings", "x.mp4")));
+        Assert.Equal(rules, File.Exists(CatalogStore.SkipFoldersPath) ? await File.ReadAllTextAsync(CatalogStore.SkipFoldersPath) : null);
+    }
+
     private static string[] Connection(Fixture f) =>
         ["--site", Fixture.Site, "--root", f.Root, "--tenant", "contoso.onmicrosoft.com", "--client-id", Client];
 

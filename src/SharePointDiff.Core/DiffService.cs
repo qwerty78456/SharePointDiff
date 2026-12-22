@@ -209,7 +209,8 @@ public sealed partial class DiffService(IRemoteReader remote)
         return new(merged, warnings);
     }
     /// <summary>The logon check: read-only towards the mirror. Fails before any hashing when the selection is missing or sign-in fails.</summary>
-    public async Task<CheckOutcome> CheckAsync(string site, string root, IProgress<OperationProgress>? progress, CancellationToken ct, string[]? pinnedIds = null, string[]? knownIds = null)
+    /// <param name="skipFolders">Rules that leave files out of the summary and of <see cref="CheckOutcome.Active"/>; null leaves nothing out. The scan is always complete.</param>
+    public async Task<CheckOutcome> CheckAsync(string site, string root, IProgress<OperationProgress>? progress, CancellationToken ct, string[]? pinnedIds = null, string[]? knownIds = null, SkipFolderSettings? skipFolders = null)
     {
         // A blank folder in hand-edited settings is a configuration problem, not a crash.
         if (string.IsNullOrWhiteSpace(root)) throw new OperationException("InvalidRoot");
@@ -234,8 +235,9 @@ public sealed partial class DiffService(IRemoteReader remote)
         bool firstSync = !Directory.Exists(runs) || !Directory.EnumerateDirectories(runs).Any(d => File.Exists(Path.Combine(d, "results.json")));
         int failed = libraries.Count(l => !scan.RemoteFolders.Contains(l.LocalFolder));
         var changed = LocallyChangedKeys(scan.Entries, installed);
-        return new(scan, libraries, fresh, Summarize(scan, installed, fresh.Length, failed, firstSync), changed)
-        { MappingWarnings = connection.Warnings };
+        var active = SkipFolderMatcher.Create(skipFolders, site, libraries).Active(scan.Entries);
+        return new(scan, libraries, fresh, Summarize(active, installed, fresh.Length, failed, firstSync), changed)
+        { MappingWarnings = connection.Warnings, Active = active };
     }
     /// <summary>The one-click Sync: every missing file plus every difference (each replacement is backed up by the engine).</summary>
     public static SyncPlan SyncAll(IEnumerable<DiffEntry> entries)
@@ -275,10 +277,12 @@ public sealed partial class DiffService(IRemoteReader remote)
     }
     public static CheckSummary Summarize(ScanResult scan, IReadOnlyDictionary<string, InstalledRecord> installed, int newLibraries, int failedLibraries, bool firstSync) =>
         Summarize(scan, Digest(installed), newLibraries, failedLibraries, firstSync);
-    public static CheckSummary Summarize(ScanResult scan, IReadOnlyDictionary<string, InstalledDigest> installed, int newLibraries, int failedLibraries, bool firstSync)
+    public static CheckSummary Summarize(ScanResult scan, IReadOnlyDictionary<string, InstalledDigest> installed, int newLibraries, int failedLibraries, bool firstSync) =>
+        Summarize(scan.Entries, installed, newLibraries, failedLibraries, firstSync);
+    public static CheckSummary Summarize(IReadOnlyList<DiffEntry> entries, IReadOnlyDictionary<string, InstalledDigest> installed, int newLibraries, int failedLibraries, bool firstSync)
     {
-        var plan = SyncAll(scan.Entries);
-        var provenance = Classify(scan.Entries, installed);
+        var plan = SyncAll(entries);
+        var provenance = Classify(entries, installed);
         var replace = plan.Items.Where(x => x.Replace).ToArray(); var missing = plan.Items.Where(x => !x.Replace).ToArray();
         int Count(Provenance p) => replace.Count(x => provenance[SafePaths.Key(x.Entry.RelativePath)] == p);
         var sample = replace.Where(x => provenance[SafePaths.Key(x.Entry.RelativePath)] != Provenance.Pristine)
@@ -286,7 +290,7 @@ public sealed partial class DiffService(IRemoteReader remote)
         return new(missing.Length, missing.Sum(x => x.Entry.Remote!.Size), replace.Length, replace.Sum(x => x.Entry.Remote!.Size),
             Count(Provenance.Pristine), Count(Provenance.Conflict), Count(Provenance.Revert), Count(Provenance.Unknown),
             replace.Count(x => string.IsNullOrEmpty(x.Entry.Remote!.QuickXorHash)),
-            scan.Entries.Count(e => e.Status is DiffStatus.Error or DiffStatus.Unverified), scan.Entries.Count(e => e.Status == DiffStatus.LocalOnly),
+            entries.Count(e => e.Status is DiffStatus.Error or DiffStatus.Unverified), entries.Count(e => e.Status == DiffStatus.LocalOnly),
             plan.Reused, plan.NetworkBytes, plan.BackupBytes, newLibraries, failedLibraries, firstSync, sample);
     }
     public static SyncPlan Plan(IEnumerable<DiffEntry> entries, ISet<string> selected, OverwriteMode mode)

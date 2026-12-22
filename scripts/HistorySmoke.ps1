@@ -20,7 +20,8 @@ $legacy = Join-Path $folder 'settings.json'
 $extraction = Join-Path $run 'bundle'
 # Opening the window (and its technical-information window) must not create, rewrite or repair any catalog file.
 function Get-CatalogState { (Get-ChildItem -LiteralPath $folder -Recurse -Force | ForEach-Object { [IO.Path]::GetRelativePath($folder, $_.FullName) + '|' + $_.Length + '|' + $_.LastWriteTimeUtc.Ticks } | Sort-Object) -join ';' }
-function Invoke-Window($Name, $ProfileCount, $HistoryCount, $Issues) {
+# $Also: a further condition on the check file.
+function Invoke-Window($Name, $ProfileCount, $HistoryCount, $Issues, [scriptblock]$Also = { $true }) {
     $state = Get-CatalogState
     $output = Join-Path $run $Name
     $process = Start-Process -FilePath $exePath -ArgumentList @('--gui','--ui-smoke',('"' + $output + '"')) -WindowStyle Hidden -PassThru -Environment @{
@@ -33,7 +34,7 @@ function Invoke-Window($Name, $ProfileCount, $HistoryCount, $Issues) {
         $result.Issues.Count -ne $Issues -or $result.CompareEnabledAfterOpen -or
         ($HistoryCount -gt 0 -and ($result.Site -ne $entry.Site -or $result.Root -ne $mirror)) -or
         ($HistoryCount -eq 0 -and ($result.Site -or $result.Root)) -or
-        ($ProfileCount -eq 0 -and $result.SelectedProfile -ne -1) -or
+        ($ProfileCount -eq 0 -and $result.SelectedProfile -ne -1) -or !(& $Also $result) -or
         !$result.BundledCoreLibrary -or !$result.WpfNative.StartsWith(($extraction + '\'), [StringComparison]::OrdinalIgnoreCase)) {
         throw ("$Name failed. " + ($result | ConvertTo-Json))
     }
@@ -52,6 +53,14 @@ Set-Content -LiteralPath $profiles -Value '{broken' -Encoding utf8NoBOM
 Invoke-Window 'damaged-profiles' 0 1 1
 Move-Item -LiteralPath $profiles -Destination (Join-Path $folder 'invalid-profiles.json')
 Move-Item -LiteralPath (Join-Path $folder 'saved-profiles.json') -Destination $profiles
+$rules = Join-Path $folder 'skip-folders.json'
+Set-Content -LiteralPath $rules -Value '{broken' -Encoding utf8NoBOM
+Invoke-Window 'damaged-rules' 1 1 1 { param($r) $r.FallbackAfterCompare }
+Remove-Item -LiteralPath $rules
+# The Compare of the last run left a data folder beside the mirror. The only profile is not the one this connection was made with.
+$entry.ProfileId = [Guid]::NewGuid()
+@{ Version=1; Entries=@($entry) } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $history -Encoding utf8NoBOM
+Invoke-Window 'other-profile' 1 1 0 { param($r) $r.SelectedProfile -eq -1 -and $r.ProfileChoice -and $r.ReportsFolder -and $r.LastChecked }
 Set-Content -LiteralPath $history -Value '{broken' -Encoding utf8NoBOM
 Invoke-Window 'damaged-history' 1 0 1
 $writers = [IO.Directory]::CreateDirectory((Join-Path $run 'writers')).FullName

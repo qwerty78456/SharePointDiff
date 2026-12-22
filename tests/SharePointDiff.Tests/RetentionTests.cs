@@ -312,6 +312,34 @@ public sealed class RetentionTests
         var failed = await new SyncEngine(fresh.Remote).ApplyAsync(Fixture.Scan(fresh.F.Root, entry) with { Libraries = [Fixture.Library] }, Fixture.Plan(new WorkItem(entry, false)), null, default);
         Assert.Equal("no installed manifest yet", failed.Pruned!.CacheSkippedReason);
     }
+    /// <summary>Skip rules filter the plan only. The engine must get the complete scan: with a filtered one, cleanup deletes
+    /// the cached bytes and the resumable download of every skipped file (second half).</summary>
+    [Fact]
+    public async Task FilteredPlanKeepsCacheOfSkippedFiles()
+    {
+        using var m = new Mirror(); m.Remote.Add(Fixture.Remote(A, Mirror.V(0)), Mirror.V(0)); await SyncAsync(m);
+        const string cached = "Docs/Recordings/cached.mp4", partial = "Docs/Recordings/partial.mp4";
+        m.Remote.Add(Fixture.Remote(cached, Mirror.V(1)), Mirror.V(1)); m.Remote.Add(Fixture.Remote(partial, Mirror.V(2)), Mirror.V(2));
+        string c = Path.Combine(m.W.CacheRoot, CacheId(m, cached, Mirror.V(1)) + ".bin"), p = Path.Combine(m.W.CacheRoot, CacheId(m, partial, Mirror.V(2)) + ".bin");
+        string[] kept = [c, c + ".verified.json", p + ".partial", p + ".partial.json"];
+        await File.WriteAllBytesAsync(kept[0], Mirror.V(1)); await File.WriteAllBytesAsync(kept[2], [3]);
+        await File.WriteAllTextAsync(kept[1], "{\"LibraryId\":\"list\"}"); await File.WriteAllTextAsync(kept[3], "{\"LibraryId\":\"list\"}");
+        async Task<ApplyResult> RunAsync(string path, bool filterScan)
+        {
+            m.Remote.Add(Fixture.Remote(path, Mirror.V(5)), Mirror.V(5));
+            var scan = await new DiffService(m.Remote).ScanAsync(Fixture.Site, m.F.Root, [Fixture.Library], null, default);
+            var active = SkipFolderMatcher.Create(SkipFolderSettings.Default, Fixture.Site, [Fixture.Library]).Active(scan.Entries);
+            var result = await new SyncEngine(m.Remote).ApplyAsync(filterScan ? scan with { Entries = active } : scan, DiffService.SyncAll(active), null, default);
+            Assert.Equal((path, "Verified"), (Assert.Single(result.Results).Path, result.Results[0].Status)); Assert.Null(result.Pruned!.CacheSkippedReason);
+            return result;
+        }
+        var correct = await RunAsync("Docs/first.bin", filterScan: false);
+        Assert.All(kept, path => Assert.True(File.Exists(path), path));
+        Assert.DoesNotContain(correct.Pruned!.Deleted, d => kept.Contains(d.Path));
+        Assert.False(File.Exists(Path.Combine(m.F.Root, cached))); Assert.False(File.Exists(Path.Combine(m.F.Root, partial)));
+        await RunAsync("Docs/second.bin", filterScan: true);
+        Assert.All(kept, path => Assert.False(File.Exists(path), path));
+    }
     [Fact]
     public async Task SharedContentCacheKeptWhileReferenced()
     {

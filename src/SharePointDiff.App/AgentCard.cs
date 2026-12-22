@@ -19,16 +19,17 @@ internal sealed class AgentCard : Window
     internal Button? SyncButton { get; private set; }
     internal TextBlock? WarningLine { get; private set; }
     internal TextBlock? ReviewLine { get; private set; }
+    internal TextBlock? SkippedLine { get; private set; }
     internal IReadOnlyList<Button> Buttons => buttons.Children.OfType<Button>().ToArray();
     private LocalizationService L => agent.L;
     public AgentCard(TrayAgent agent)
     {
         this.agent = agent;
-        Title = "SharePoint Diff"; Width = Math.Min(520, SystemParameters.WorkArea.Width - 32); MaxHeight = SystemParameters.WorkArea.Height - 32; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
+        Title = L["AppName"]; Width = Math.Min(520, SystemParameters.WorkArea.Width - 32); MaxHeight = SystemParameters.WorkArea.Height - 32; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
         Topmost = true; ShowActivated = false; ShowInTaskbar = true; WindowStartupLocation = WindowStartupLocation.Manual;
         FontFamily = new FontFamily("Segoe UI"); FontSize = 13; Background = new SolidColorBrush(Color.FromRgb(245, 247, 250));
         var root = new DockPanel { Margin = new(20) }; DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons);
-        root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Max(180, SystemParameters.WorkArea.Height - 160) });
+        root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new(0, 0, 14, 0), MaxHeight = Math.Max(180, SystemParameters.WorkArea.Height - 160) });
         Content = new Border { Child = root };
         SizeChanged += (_, _) => PlaceAtCorner();
         Closed += (_, _) => agent.CardClosed(this);
@@ -66,7 +67,8 @@ internal sealed class AgentCard : Window
     }
     private void Build()
     {
-        body.Children.Clear(); buttons.Children.Clear(); SyncButton = null; WarningLine = null; ReviewLine = null;
+        Title = L["AppName"]; // again here: Relabel follows a language change
+        body.Children.Clear(); buttons.Children.Clear(); SyncButton = null; WarningLine = null; ReviewLine = null; SkippedLine = null;
         switch (mode)
         {
             case Mode.Prompt when outcome != null: BuildPrompt(outcome); break;
@@ -106,6 +108,7 @@ internal sealed class AgentCard : Window
         }
         if (s.NoHash > 0) body.Children.Add(Line(L.Format("CardNoHash", s.NoHash), Muted, 12, top: 6));
         if (s.Review > 0) { ReviewLine = Line(L.Format("CardReview", s.Review), Muted, 12, top: 6); body.Children.Add(ReviewLine); }
+        if (o.Skipped > 0) { SkippedLine = Line(L.Format("CardSkipped", o.Skipped), Muted, 12, top: 6); body.Children.Add(SkippedLine); }
         if (s.NewLibraries > 0) body.Children.Add(Line(L.Format("CardNewLibraries", s.NewLibraries), Muted, 12, top: 6));
         if (s.FailedLibraries > 0) body.Children.Add(Line(L.Format("CardFailedLibraries", s.FailedLibraries), Amber, 12, top: 6));
         if (s.FirstSync) body.Children.Add(Line(L["CardFirstSync"], Muted, 12, top: 6));

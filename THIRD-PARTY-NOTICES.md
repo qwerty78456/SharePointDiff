@@ -1,6 +1,6 @@
 # Third-party notices
 
-SharePoint Diff is distributed under the MIT license in `LICENSE`. The following bundled components retain their own notices.
+SharePoint Library Sync (`SharePointDiff`) is distributed under the MIT license in `LICENSE`. The following bundled components retain their own notices.
 
 ## Microsoft libraries
 

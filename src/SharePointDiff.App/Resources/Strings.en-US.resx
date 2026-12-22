@@ -6,12 +6,6 @@
   <resheader name="version">
     <value>2.0</value>
   </resheader>
-  <data name="Subtitle" xml:space="preserve">
-    <value>Compare by hash. Download only what is needed. Keep your originals safe.</value>
-  </data>
-  <data name="Language" xml:space="preserve">
-    <value>Language</value>
-  </data>
   <data name="Connection" xml:space="preserve">
     <value>Connection &amp; folders</value>
   </data>
@@ -25,19 +19,16 @@
     <value>Browse</value>
   </data>
   <data name="Connect" xml:space="preserve">
-    <value>Connect</value>
+    <value>Sign in &amp; connect</value>
   </data>
   <data name="Compare" xml:space="preserve">
     <value>Compare</value>
   </data>
   <data name="Profile" xml:space="preserve">
-    <value>Connection profile</value>
+    <value>Sign-in profile</value>
   </data>
   <data name="New" xml:space="preserve">
     <value>New</value>
-  </data>
-  <data name="EditProfile" xml:space="preserve">
-    <value>Edit connection profile</value>
   </data>
   <data name="ProfileName" xml:space="preserve">
     <value>Profile name</value>
@@ -47,9 +38,6 @@
   </data>
   <data name="SaveProfile" xml:space="preserve">
     <value>Save profile</value>
-  </data>
-  <data name="ReadOnlyNotice" xml:space="preserve">
-    <value>Read-only SharePoint • Microsoft sign-in • No passwords stored</value>
   </data>
   <data name="Libraries" xml:space="preserve">
     <value>Libraries</value>
@@ -61,7 +49,7 @@
     <value>All files</value>
   </data>
   <data name="Differences" xml:space="preserve">
-    <value>Size/hash differences</value>
+    <value>Different from SharePoint</value>
   </data>
   <data name="NeedsAttention" xml:space="preserve">
     <value>Unverified / errors</value>
@@ -81,14 +69,8 @@
   <data name="ColumnLocal" xml:space="preserve">
     <value>Local</value>
   </data>
-  <data name="ColumnReuse" xml:space="preserve">
-    <value>Reuse</value>
-  </data>
   <data name="Details" xml:space="preserve">
-    <value>Details &amp; metadata</value>
-  </data>
-  <data name="DetailsHint" xml:space="preserve">
-    <value>Select a file to inspect its hashes and SharePoint metadata.</value>
+    <value>File details</value>
   </data>
   <data name="Overwrite" xml:space="preserve">
     <value>Handle differences</value>
@@ -103,29 +85,22 @@
     <value>Replace all differences</value>
   </data>
   <data name="Apply" xml:space="preserve">
-    <value>Apply</value>
+    <value>Download</value>
   </data>
   <data name="Stop" xml:space="preserve">
     <value>Stop</value>
   </data>
-  <data name="Reports" xml:space="preserve">
-    <value>Reports</value>
-  </data>
   <data name="BackupNotice" xml:space="preserve">
     <value>Replaced files are backed up first; 3 earlier SharePoint versions are kept per file and backups of local edits are kept permanently. Local-only files are always left untouched.</value>
   </data>
-  <data name="Summary" xml:space="preserve">
-    <value>{0:N0} files  •  Match: {1:N0}  •  Missing: {2:N0}  •  Different: {3:N0}  •  Local only: {4:N0}  •  Review: {5:N0}</value>
-  </data>
   <data name="Estimate" xml:space="preserve">
-    <value>Add: {0:N0}  •  Replace: {1:N0}  •  Reuse: {2:N0}
-Estimated network: {3}  •  Backup: {4}</value>
+    <value>Will download {0:N0} new file(s) and replace {1:N0} · about {2}</value>
   </data>
   <data name="ChooseFolder" xml:space="preserve">
     <value>Choose the folder to compare with SharePoint</value>
   </data>
   <data name="StatusMatch" xml:space="preserve">
-    <value>Hash match</value>
+    <value>Same as SharePoint</value>
   </data>
   <data name="StatusMissingLocal" xml:space="preserve">
     <value>Missing locally</value>
@@ -134,19 +109,16 @@ Estimated network: {3}  •  Backup: {4}</value>
     <value>Different size</value>
   </data>
   <data name="StatusDifferentHash" xml:space="preserve">
-    <value>Different hash</value>
+    <value>Different content</value>
   </data>
   <data name="StatusLocalOnly" xml:space="preserve">
     <value>Local only</value>
   </data>
   <data name="StatusUnverified" xml:space="preserve">
-    <value>Hash unverified</value>
+    <value>Not verified</value>
   </data>
   <data name="StatusError" xml:space="preserve">
     <value>Error / conflict</value>
-  </data>
-  <data name="ReuseYes" xml:space="preserve">
-    <value>Available</value>
   </data>
   <data name="LocalHash" xml:space="preserve">
     <value>Local QuickXorHash</value>
@@ -176,19 +148,19 @@ Estimated network: {3}  •  Backup: {4}</value>
     <value>Reading libraries {0}/{1}…</value>
   </data>
   <data name="Hashing" xml:space="preserve">
-    <value>Hashing {0:N0}/{1:N0}…</value>
+    <value>Reading local files {0:N0}/{1:N0}…</value>
   </data>
   <data name="Downloading" xml:space="preserve">
     <value>Downloading file…</value>
   </data>
   <data name="Applying" xml:space="preserve">
-    <value>Applying {0}/{1}…</value>
+    <value>Downloading {0}/{1}…</value>
   </data>
   <data name="ScanComplete" xml:space="preserve">
     <value>Compared {0:N0} files</value>
   </data>
   <data name="ApplyComplete" xml:space="preserve">
-    <value>Updated {0}/{1} files</value>
+    <value>Downloaded {0}/{1} files</value>
   </data>
   <data name="Cancelled" xml:space="preserve">
     <value>Stopped • Completed files are preserved</value>
@@ -213,7 +185,7 @@ Local-only files: untouched.</value>
     <value>Invalid URL. Enter an HTTPS SharePoint Online site URL, not a file-sharing link.</value>
   </data>
   <data name="ErrorInvalidProfile" xml:space="preserve">
-    <value>Select or save a valid Tenant ID and Entra Client ID before connecting.</value>
+    <value>No valid sign-in profile is selected. Choose one next to “Sign in &amp; connect”, or create one in Settings → Sign-in and profile…</value>
   </data>
   <data name="ErrorInvalidRoot" xml:space="preserve">
     <value>The local folder does not exist or is invalid. Select a regular folder.</value>
@@ -317,32 +289,31 @@ Local-only files: untouched.</value>
   <data name="ErrorSettingsRead" xml:space="preserve"><value>Unable to read settings. Review the detailed error before editing or retrying.</value></data>
   <data name="LogWriteFailed" xml:space="preserve"><value>Unable to write the log</value></data>
   <data name="StatTotal" xml:space="preserve"><value>Total files</value></data>
-  <data name="StatMatch" xml:space="preserve"><value>Hash match</value></data>
   <data name="StatMissing" xml:space="preserve"><value>Missing locally</value></data>
   <data name="StatDifferent" xml:space="preserve"><value>Differences</value></data>
   <data name="StatLocal" xml:space="preserve"><value>Local only</value></data>
   <data name="StatReview" xml:space="preserve"><value>Needs review</value></data>
-  <data name="HashDetails" xml:space="preserve"><value>Hashes &amp; raw record</value></data>
+  <data name="HashDetails" xml:space="preserve"><value>Technical details</value></data>
   <data name="ErrorWorkspaceBusy" xml:space="preserve"><value>Another compare or sync is using this mirror. Wait for it to finish, then try again.</value></data>
   <data name="ErrorStaleInstallTemp" xml:space="preserve"><value>Leftover temporary install file from an interrupted sync. It is not compared or deleted; check it, then remove it yourself.</value></data>
   <data name="ErrorNoLibrariesSelected" xml:space="preserve"><value>No library is selected for this site. Open the main window, tick the libraries and click Compare.</value></data>
   <data name="ErrorAgentNotReady" xml:space="preserve"><value>The saved library selection for this site and folder is missing or damaged. Click Compare in the main window to save it again.</value></data>
-  <data name="ErrorBackgroundCheckOff" xml:space="preserve"><value>The check at Windows sign-in is turned off. To use it, open the main window, finish a Compare without issues, then turn on "Check for changes when I sign in to Windows"; otherwise choose Exit in the tray menu.</value></data>
+  <data name="ErrorBackgroundCheckOff" xml:space="preserve"><value>The check at Windows sign-in is turned off. To use it, open the main window, finish a Compare without issues, then turn on "Check for changes when I sign in to Windows" under Settings; otherwise choose Exit in the tray menu.</value></data>
   <data name="ErrorPinnedTargetChanged" xml:space="preserve"><value>The pinned connection or libraries changed after this check, so nothing was downloaded. Click Retry to check the current target.</value></data>
   <data name="ErrorRequestTimeout" xml:space="preserve"><value>SharePoint did not answer in time. The connection may be slow; try again later.</value></data>
   <data name="ErrorServiceUnavailable" xml:space="preserve"><value>SharePoint is busy or temporarily unavailable. Try again later.</value></data>
   <data name="ErrorSignInRequired" xml:space="preserve"><value>Microsoft sign-in is required. Click Sign in; the browser opens only when you ask.</value></data>
-  <data name="ErrorTokenCacheUnavailable" xml:space="preserve"><value>The saved sign-in could not be read or written. Sign in again; if this persists, use Forget sign-in.</value></data>
+  <data name="ErrorTokenCacheUnavailable" xml:space="preserve"><value>The saved sign-in could not be read or written. Sign in again; if this persists, open Settings → Sign-in and profile… and click “Sign out on this computer”.</value></data>
   <data name="ErrorAuthNetworkFailed" xml:space="preserve"><value>Could not reach Microsoft sign-in. Check the network and try again.</value></data>
   <data name="ErrorWriteScopedApp" xml:space="preserve"><value>Sign-in is not saved because the app has permissions beyond confirmed read access. See the listed granted and required permissions.</value></data>
   <data name="ErrorDownloadStalled" xml:space="preserve"><value>The download stopped receiving data. The part already downloaded is kept and resumes next time.</value></data>
   <data name="ErrorDownloadInterrupted" xml:space="preserve"><value>The download connection was interrupted. The part already downloaded is kept and resumes next time.</value></data>
   <data name="ErrorStartupRegistrationFailed" xml:space="preserve"><value>Could not change the Windows startup entry.</value></data>
   <data name="FilterLocallyChanged" xml:space="preserve"><value>Locally changed</value></data>
-  <data name="ForgetSignIn" xml:space="preserve"><value>Forget sign-in</value></data>
-  <data name="ForgetSignInHint" xml:space="preserve"><value>Remove the encrypted sign-in saved on this computer for this profile.</value></data>
+  <data name="ForgetSignIn" xml:space="preserve"><value>Sign out on this computer</value></data>
+  <data name="ForgetSignInHint" xml:space="preserve"><value>Remove the Microsoft sign-in saved on this computer for this profile.</value></data>
   <data name="SignInForgotten" xml:space="preserve"><value>The saved sign-in was removed from this computer.</value></data>
-  <data name="TrayOpen" xml:space="preserve"><value>Open SharePoint Diff</value></data>
+  <data name="TrayOpen" xml:space="preserve"><value>Open the main window</value></data>
   <data name="TrayCheckNow" xml:space="preserve"><value>Check now</value></data>
   <data name="TraySignIn" xml:space="preserve"><value>Sign in…</value></data>
   <data name="TrayExit" xml:space="preserve"><value>Exit</value></data>
@@ -359,8 +330,8 @@ Local-only files: untouched.</value>
   <data name="TrayProblem" xml:space="preserve"><value>Check failed: click the icon</value></data>
   <data name="TrayIdle" xml:space="preserve"><value>Stopped</value></data>
   <data name="BalloonSignInTitle" xml:space="preserve"><value>Microsoft sign-in required</value></data>
-  <data name="BalloonSignInText" xml:space="preserve"><value>SharePoint Diff could not check for changes. Click to sign in; the browser opens only when you click.</value></data>
-  <data name="BalloonDoneTitle" xml:space="preserve"><value>SharePoint Diff sync finished</value></data>
+  <data name="BalloonSignInText" xml:space="preserve"><value>Could not check SharePoint for changes. Click to sign in; the browser opens only when you click.</value></data>
+  <data name="BalloonDoneTitle" xml:space="preserve"><value>Sync finished</value></data>
   <data name="BalloonDone" xml:space="preserve"><value>{0:N0} file(s) installed and verified, {1:N0} error(s). Click to open the report.</value></data>
   <data name="BalloonCancelled" xml:space="preserve"><value>Sync stopped. Finished files are kept; the rest resumes next time.</value></data>
   <data name="BalloonStoppedForSignIn" xml:space="preserve"><value>Sync stopped because the sign-in expired. Click to sign in, then sync again.</value></data>
@@ -413,19 +384,17 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="PermissionsWrite" xml:space="preserve"><value>it can change data.</value></data>
   <data name="PermissionsUnknown" xml:space="preserve"><value>this permission cannot be confirmed as read-only.</value></data>
   <data name="PermissionsCannotVerify" xml:space="preserve"><value>The sign-in does not expose readable permissions. Read-only access cannot be confirmed, so sign-in is not saved.</value></data>
-  <data name="PermissionsSessionOnly" xml:space="preserve"><value>You can still click Connect to inspect and download files in this open session. Sign-in is not saved and automatic checks after Windows sign-in are unavailable. The app does not change SharePoint data.</value></data>
+  <data name="PermissionsSessionOnly" xml:space="preserve"><value>You can still click Sign in &amp; connect to inspect and download files in this open session. Sign-in is not saved and automatic checks after Windows sign-in are unavailable. The app does not change SharePoint data.</value></data>
   <data name="ErrorRetryLater" xml:space="preserve"><value>SharePoint asks to wait beyond this operation’s time limit. Retry at the time shown in the error details.</value></data>
   <data name="ErrorInterruptedCommit" xml:space="preserve"><value>A previous update was interrupted. Current files were checked and backups kept; see the recovery report.</value></data>
   <data name="ErrorManifestWriteFailed" xml:space="preserve"><value>Could not checkpoint the installed manifest. Completed-file journals remain available for recovery; see the path and cause in the details.</value></data>
   <data name="ErrorMetadataStoreCorrupt" xml:space="preserve"><value>Saved metadata is damaged, has a missing schema or uses an unsupported format. Updates stopped; see the affected file in the details.</value></data>
   <data name="ErrorCommitPathConflict" xml:space="preserve"><value>Another program changed the destination during installation. Related copies were preserved; review the paths in the details before restoring.</value></data>
   <data name="ErrorHashCacheInvalid" xml:space="preserve"><value>Saved hashes are damaged. File contents will be read again; old hashes will not be used.</value></data>
-  <data name="ErrorHashCacheMismatch" xml:space="preserve"><value>The idle check found bytes that do not match the saved hash. Compare again before applying updates.</value></data>
-  <data name="CheckOptions" xml:space="preserve"><value>Check options</value></data>
+  <data name="ErrorHashCacheMismatch" xml:space="preserve"><value>A file on this computer changed after the last comparison. Click Compare again before downloading.</value></data>
   <data name="RehashAllLocal" xml:space="preserve"><value>Read all local file contents again</value></data>
   <data name="ReadAllRemote" xml:space="preserve"><value>Read the full SharePoint inventory and metadata again</value></data>
   <data name="IdleVerification" xml:space="preserve"><value>Check file contents while the computer is idle</value></data>
-  <data name="SavedHashHint" xml:space="preserve"><value>Saved hashes are used when file identity still matches. The two full-read options apply to the next Compare only.</value></data>
   <data name="HashSummary" xml:space="preserve"><value>Saved hashes: {0:N0} files · Freshly hashed: {1:N0} files</value></data>
   <data name="IoSummary" xml:space="preserve"><value>Content read: {0} · Metadata written: {1} · API requests: {2:N0}</value></data>
   <data name="HashBasisLabel" xml:space="preserve"><value>Hash source</value></data>
@@ -454,7 +423,7 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
     <value>Checking this file again...</value>
   </data>
   <data name="FileRechecked" xml:space="preserve">
-    <value>File checked. Review the result before applying.</value>
+    <value>File checked. Review the result before downloading.</value>
   </data>
   <data name="ErrorDownloadSizeMismatch" xml:space="preserve">
     <value>The size of the download differs from the size SharePoint reported. The app did not install it.</value>
@@ -569,7 +538,7 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="ErrorImportProfileConflict" xml:space="preserve"><value>This profile name is already used for another Entra registration.</value></data>
   <data name="MissingFolderHint" xml:space="preserve"><value>This folder is unavailable. Choose its current location.</value></data>
   <data name="MissingScope" xml:space="preserve"><value>Unavailable libraries: {0}. Select the libraries again before comparing.</value></data>
-  <data name="ChooseMissingProfile" xml:space="preserve"><value>Create or choose a sign-in profile for this connection.</value></data>
+  <data name="ChooseMissingProfile" xml:space="preserve"><value>Choose a sign-in profile for this connection next to “Sign in &amp; connect”, or create one in Settings → Sign-in and profile…</value></data>
   <data name="ConfirmRepair" xml:space="preserve"><value>Recreate {0}? A backup of the current file will be saved first.</value></data>
   <data name="RepairCatalog" xml:space="preserve"><value>Recreate {0}</value></data>
   <data name="CatalogBackup" xml:space="preserve"><value>Backup saved to {0}</value></data>
@@ -583,7 +552,7 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="LibraryMappingHistoryWarning" xml:space="preserve"><value>{0} ({1}) previously used {2}. Its current folder is {3}. Check library-mappings.json before syncing.</value></data>
   <data name="LibraryMappingMoreWarnings" xml:space="preserve"><value>Open Details to see all library folder warnings.</value></data>
   <data name="Settings" xml:space="preserve"><value>Settings</value></data>
-  <data name="TechnicalInfoMenu" xml:space="preserve"><value>Check technical information…</value></data>
+  <data name="TechnicalInfoMenu" xml:space="preserve"><value>Technical information…</value></data>
   <data name="TechnicalInfo" xml:space="preserve"><value>Technical information</value></data>
   <data name="TechnicalInfoHint" xml:space="preserve"><value>Figures for monitoring and for bug reports. This window only reads local figures: it does not contact SharePoint or change any file.</value></data>
   <data name="TechMemory" xml:space="preserve"><value>App memory (updated every second)</value></data>
@@ -627,4 +596,67 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="TechCopied" xml:space="preserve"><value>Copied to the clipboard.</value></data>
   <data name="TechCopyFailed" xml:space="preserve"><value>Could not copy because the clipboard is busy. Try again.</value></data>
   <data name="TechRefresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="AppName" xml:space="preserve"><value>SharePoint Library Sync</value></data>
+  <data name="LastChecked" xml:space="preserve"><value>Last checked: {0}</value></data>
+  <data name="ProfileNeeded" xml:space="preserve"><value>No sign-in profile yet. Click “Set up sign-in” and enter the Tenant ID and Client ID from your IT team.</value></data>
+  <data name="SetUpSignIn" xml:space="preserve"><value>Set up sign-in…</value></data>
+  <data name="EstimateNothing" xml:space="preserve"><value>Nothing to download</value></data>
+  <data name="EstimateDetail" xml:space="preserve"><value>{0:N0} reused from copies already on this computer (not downloaded again) · {1} backed up before replacing</value></data>
+  <data name="ProfileMenu" xml:space="preserve"><value>Sign-in and profile…</value></data>
+  <data name="AdvancedMenu" xml:space="preserve"><value>Advanced</value></data>
+  <data name="NextCompareOnly" xml:space="preserve"><value>Applies to the next Compare only.</value></data>
+  <data name="OpenReports" xml:space="preserve"><value>Open the reports folder</value></data>
+  <data name="SkipRulesMenu" xml:space="preserve"><value>Skip folders…</value></data>
+  <data name="SkipFolders" xml:space="preserve"><value>Skip folders</value></data>
+  <data name="SkipFoldersCount" xml:space="preserve"><value>Skip folders ({0:N0} files)</value></data>
+  <data name="SkipFoldersHint" xml:space="preserve"><value>Files in folders that match the rules are not listed, downloaded or replaced. Clear the box to see them again. Edit the rules: Settings → Skip folders…</value></data>
+  <data name="SkipFoldersOffHint" xml:space="preserve"><value>Turned off. Turn it on under Settings → Skip folders…</value></data>
+  <data name="CardSkipped" xml:space="preserve"><value>{0:N0} file(s) skipped by the folder rules.</value></data>
+  <data name="ReportSkipped" xml:space="preserve"><value>Skipped by the folder rules: {0:N0}</value></data>
+  <data name="TechSkipped" xml:space="preserve"><value>Files in skipped folders</value></data>
+  <data name="SkipRulesTitle" xml:space="preserve"><value>Skip folders</value></data>
+  <data name="SkipRulesEnabled" xml:space="preserve"><value>Turn on folder skipping</value></data>
+  <data name="SkipRulesNote" xml:space="preserve"><value>While this is on, the “Skip folders” box in the main window and the check at Windows sign-in follow these rules. Files in skipped folders are not listed, downloaded or replaced.</value></data>
+  <data name="SkipRecordings" xml:space="preserve"><value>Skip the “Recordings” folder (where Teams saves meeting recordings) in every library</value></data>
+  <data name="SkipRulesPerLibrary" xml:space="preserve"><value>Rules for single libraries</value></data>
+  <data name="SkipRuleNeedsConnection" xml:space="preserve"><value>Connect to a site first to add rules for its libraries.</value></data>
+  <data name="SkipRuleLibrary" xml:space="preserve"><value>Library</value></data>
+  <data name="SkipRuleName" xml:space="preserve"><value>Folder name</value></data>
+  <data name="SkipRuleExpression" xml:space="preserve"><value>Expression for the folder name</value></data>
+  <data name="SkipRuleKindText" xml:space="preserve"><value>Exact name</value></data>
+  <data name="SkipRuleKindRegex" xml:space="preserve"><value>Regular expression (regex)</value></data>
+  <data name="SkipRuleRegexHint" xml:space="preserve"><value>The expression must match the whole folder name. Example: Meeting.* matches every name that starts with “Meeting”.</value></data>
+  <data name="SkipRuleMatchCase" xml:space="preserve"><value>Match case</value></data>
+  <data name="SkipRuleMatchDiacritics" xml:space="preserve"><value>Match accents</value></data>
+  <data name="SkipRuleAdd" xml:space="preserve"><value>Add rule</value></data>
+  <data name="SkipRuleRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="SkipRuleAllLibraries" xml:space="preserve"><value>Every library</value></data>
+  <data name="SkipRuleEmpty" xml:space="preserve"><value>Enter a folder name or an expression (at most 256 characters).</value></data>
+  <data name="SkipRulePath" xml:space="preserve"><value>Enter one folder name, not a path.</value></data>
+  <data name="SkipRuleInvalidRegex" xml:space="preserve"><value>The regular expression is not valid or uses syntax that is not supported.</value></data>
+  <data name="SkipRuleMatchesAll" xml:space="preserve"><value>This expression matches practically every folder. Make it more specific.</value></data>
+  <data name="SkipRuleTooMany" xml:space="preserve"><value>At most 200 rules.</value></data>
+  <data name="SkipRulesPreview" xml:space="preserve"><value>With the comparison that is open now: {0:N0} file(s) skipped.</value></data>
+  <data name="SkipRulesOtherSites" xml:space="preserve"><value>{0:N0} rule(s) of other sites are kept.</value></data>
+  <data name="SkipRulesFallback" xml:space="preserve"><value>Only the default rule (Recordings) applies for now. The file can be recreated in the History window.</value></data>
+  <data name="SaveChanges" xml:space="preserve"><value>Save</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="DocsMenu" xml:space="preserve"><value>Guide and documentation…</value></data>
+  <data name="DocsTitle" xml:space="preserve"><value>Guide and documentation</value></data>
+  <data name="DocsGuide" xml:space="preserve"><value>User guide</value></data>
+  <data name="DocsWhatsNew" xml:space="preserve"><value>What's new in {0}</value></data>
+  <data name="DocsChangelog" xml:space="preserve"><value>Version history</value></data>
+  <data name="DocsVerification" xml:space="preserve"><value>Verification report</value></data>
+  <data name="DocsLicense" xml:space="preserve"><value>License</value></data>
+  <data name="DocsNotices" xml:space="preserve"><value>Third-party notices</value></data>
+  <data name="DocsContents" xml:space="preserve"><value>Contents</value></data>
+  <data name="DocsBack" xml:space="preserve"><value>Back</value></data>
+  <data name="DocsOpensBrowser" xml:space="preserve"><value>Opens in your browser: {0}</value></data>
+  <data name="DocsLinkFailed" xml:space="preserve"><value>The browser could not be opened. Address: {0}</value></data>
+  <data name="CompareStopped" xml:space="preserve"><value>Compare stopped. Click Compare to build the list again.</value></data>
+  <data name="ProfileNameNeeded" xml:space="preserve"><value>Enter a profile name.</value></data>
+  <data name="ProfileNameUsed" xml:space="preserve"><value>A profile with this name already exists. Choose another name.</value></data>
+  <data name="ProfileTenantInvalid" xml:space="preserve"><value>The Tenant ID / domain is not valid. Enter the value from your IT team, for example contoso.onmicrosoft.com.</value></data>
+  <data name="ProfileClientInvalid" xml:space="preserve"><value>The Client ID is not valid. It looks like xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx. Copy it again from what your IT team sent.</value></data>
+  <data name="SkipRulesNotSaved" xml:space="preserve"><value>Not saved, because your current rules could not be read. Close this window and open it again to retry.</value></data>
 </root>

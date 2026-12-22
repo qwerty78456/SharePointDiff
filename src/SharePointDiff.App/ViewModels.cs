@@ -31,7 +31,6 @@ public sealed class FileRow(DiffEntry entry, LocalizationService l, Func<Overwri
     public long? RemoteBytes => Entry.Remote?.Size;
     /// <summary>Status order that does not depend on the UI language: what needs attention first.</summary>
     public int StatusRank => Entry.Status switch { DiffStatus.Error => 0, DiffStatus.Unverified => 1, DiffStatus.DifferentHash or DiffStatus.DifferentSize => 2, DiffStatus.MissingLocal => 3, DiffStatus.LocalOnly => 4, _ => 5 };
-    public string Reuse => Entry.ReusePath == null ? "" : l["ReuseYes"];
     public string StatusColor => Entry.Status switch { DiffStatus.Match => "#047857", DiffStatus.MissingLocal => "#086A72", DiffStatus.DifferentHash or DiffStatus.DifferentSize => "#995E13", DiffStatus.Error => "#B42318", DiffStatus.Unverified => "#6941C6", _ => "#52657B" };
     public string StatusBackground => Entry.Status switch { DiffStatus.Match => "#ECFDF3", DiffStatus.MissingLocal => "#E8F7F8", DiffStatus.DifferentHash or DiffStatus.DifferentSize => "#FFF5DE", DiffStatus.Error => "#FEF3F2", DiffStatus.Unverified => "#F4F0FF", _ => "#F1F5F9" };
     public string Details
@@ -41,12 +40,15 @@ public sealed class FileRow(DiffEntry entry, LocalizationService l, Func<Overwri
             var e = Entry; var r = e.Remote;
             return string.Join(Environment.NewLine, new[]{e.RelativePath,"",l["LocalHash"]+": "+(e.Local?.Hashes.QuickXorHash??"—"),
                 l["RemoteHash"]+": "+(r?.QuickXorHash??"—"),l["Sha256"]+": "+(e.Local?.Hashes.Sha256??"—"),
+                l["HashBasisLabel"]+": "+(e.Local == null ? "—" : l[e.Local.HashBasis == HashBasis.Saved ? "SavedHash" : "FreshHash"]),
+                l["LastHashedAt"]+": "+(e.Local == null ? "—" : e.Local.LastHashedAt?.ToLocalTime().ToString("g", l.Culture) ?? l["UnknownTime"]),
+                l["MetadataReadAt"]+": "+(r == null ? "—" : r.Metadata.ObservedAt?.ToLocalTime().ToString("g", l.Culture) ?? l["UnknownTime"]),
                 l["ReuseSource"]+": "+(e.ReusePath??"—"),e.Issue == null ? "" : TransferMessages.Format(l, e.Issue.Code, e.Issue.Diagnostic) + Environment.NewLine + e.Issue.Detail,"",
                 l["Metadata"]+":",r==null?"—":JsonSerializer.Serialize(r.Metadata,JsonFiles.Options)});
         }
     }
     // Sizes are formatted with the UI culture too (42,0 KB / 42.0 KB), so they change with the language.
-    public void RefreshText() { Raise(nameof(Status)); Raise(nameof(Reuse)); Raise(nameof(Details)); Raise(nameof(CanSelect)); Raise(nameof(LocalSize)); Raise(nameof(RemoteSize)); }
+    public void RefreshText() { Raise(nameof(Status)); Raise(nameof(Details)); Raise(nameof(CanSelect)); Raise(nameof(LocalSize)); Raise(nameof(RemoteSize)); }
     /// <summary>Decimal units in the UI language. The culture is explicit: WPF can re-evaluate a binding later in a callback that still carries
     /// the previous thread culture, which left "42,0 KB" in the English grid.</summary>
     public static string FormatBytes(long bytes, IFormatProvider culture) => bytes >= 1_000_000_000 ? string.Create(culture, $"{bytes / 1_000_000_000d:0.00} GB") :
@@ -63,7 +65,6 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public ObservableCollection<LibraryRow> Libraries { get; } = [];
     public ObservableCollection<FileRow> Rows { get; } = [];
     public ICollectionView FilesView { get; }
-    public string[] Languages { get; } = ["Tiếng Việt", "English"];
     public bool Demo { get; }
     private Preferences settings = new();
     private SharePointReader? reader;
@@ -96,37 +97,54 @@ public sealed partial class MainViewModel : Observable, IDisposable
         languageIndex = settings.Language == "en-US" ? 1 : 0; L.Switch(languageIndex == 1 ? "en-US" : "vi-VN");
         FilesView = CollectionViewSource.GetDefaultView(Rows); FilesView.Filter = FilterRow;
         ConnectCommand = new(() => RunAsync(ConnectAsync), () => !Busy && !Demo);
-        ForgetSignInCommand = new(() => RunAsync(ForgetSignInAsync), () => !Busy && !Demo && ProfileIndex >= 0 && ProfileIndex < Profiles.Count);
-        ScanCommand = new(() => RunAsync(ScanAsync), () => !Busy && connected && !scopeNeedsReview && Libraries.Any(x => x.Selected));
-        RecheckFileCommand = new(() => RunAsync(RecheckFileAsync), () => !Busy && !Demo && reader != null &&
+        ForgetSignInCommand = new(() => RunAsync(ForgetSignInAsync), () => !Busy && !Demo && EditIndex >= 0 && EditIndex < Profiles.Count);
+        ScanCommand = new(() => RunAsync(ScanAsync, relieve: true, stopped: "CompareStopped"), () => !Busy && connected && !scopeNeedsReview && Libraries.Any(x => x.Selected));
+        RecheckFileCommand = new(() => RunAsync(RecheckFileAsync, relieve: true), () => !Busy && !Demo && reader != null &&
             scan != null && SelectedRow?.Entry is { Status: DiffStatus.Error, Remote: not null });
-        ApplyCommand = new(() => RunAsync(ApplyAsync), () => !Busy && !Demo && scan != null && CurrentPlan.Items.Count > 0);
+        ApplyCommand = new(() => RunAsync(ApplyAsync, relieve: true), () => !Busy && !Demo && scan != null && CurrentPlan.Items.Count > 0);
         CancelCommand = new(() => { cancellation?.Cancel(); if (!Busy && idle != null) _ = idle.PauseAsync(user: true); }, () => Busy || idle?.Active == true);
         BrowseCommand = new(Browse, () => !Busy);
         AddProfileCommand = new(AddProfile, () => !Busy);
-        SaveProfileCommand = new(SaveProfile, () => !Busy);
+        SaveProfileCommand = new(async () => await SaveProfileAsync(), () => !Busy); // async void: a programming fault still reaches the fatal handler
         SelectVisibleCommand = new(() => SelectVisible(true), () => !Busy);
         ClearVisibleCommand = new(() => SelectVisible(false), () => !Busy);
         OpenReportsCommand = new(OpenReports, () => Directory.Exists(reportDirectory));
         CopyErrorCommand = new(() => { try { Clipboard.SetText(ErrorDetail); } catch { } }, () => ErrorDetail.Length > 0);
         L.PropertyChanged += (_, _) => RefreshLanguage();
         UseThisCopyCommand = new(UseThisCopy, () => !Busy && CanStartWithWindows && settings.StartWithWindows);
-        if (profileIndex >= 0) LoadProfileFields();
-        else if (openedEntry != null) SetLocalizedError(() => L["ChooseMissingProfile"]);
+        if (profileIndex < 0 && openedEntry != null) SetLocalizedError(ChooseProfile);
         ShowCatalogIssues();
         if (demo) LoadDemo();
+        ReadLastChecked();
         RefreshStartup();
     }
-    public string SiteUrl { get => siteUrl; set { if (Set(ref siteUrl, value)) { ResetScope(); InvalidateConnection(); } } }
-    public string LocalRoot { get => localRoot; set { if (Set(ref localRoot, value)) { InvalidateConnection(); Raise(nameof(RootHint)); } } }
+    public string SiteUrl { get => siteUrl; set { if (Set(ref siteUrl, value)) { lastCheckedOnDisk = null; ResetScope(); InvalidateConnection(); Raise(nameof(ConnectionSummary)); } } }
+    public string LocalRoot { get => localRoot; set { if (Set(ref localRoot, value)) { lastCheckedOnDisk = null; InvalidateConnection(); Raise(nameof(RootHint)); Raise(nameof(ConnectionSummary)); } } }
     public string Filter { get => filter; set { if (Set(ref filter, value)) FilesView.Refresh(); } }
-    public bool Busy { get => busy; private set { Set(ref busy, value); Raise(nameof(NotBusy)); UpdateCommands(); } }
+    public bool Busy { get => busy; private set { Set(ref busy, value); Raise(nameof(NotBusy)); Raise(nameof(CanToggleStartWithWindows)); Raise(nameof(CanSkipFolders)); UpdateCommands(); } }
     public bool NotBusy => !Busy;
     public bool RehashAllLocal { get => rehashAllLocal; set => Set(ref rehashAllLocal, value); }
     public bool ReadAllRemote { get => readAllRemote; set => Set(ref readAllRemote, value); }
     public bool IdleVerification { get => settings.IdleVerification; set { settings.IdleVerification = value; if (value) idle?.Resume(); else if (idle != null) _ = idle.PauseAsync(user: true); Persist(s => s.IdleVerification = value); Raise(); } }
     public string HashSummary => L.Format("HashSummary", Rows.Count(r => r.Entry.Local?.HashBasis == HashBasis.Saved), Rows.Count(r => r.Entry.Local?.HashBasis == HashBasis.Fresh));
     public string RemoteReadSummary => scan?.RemoteReads is { Count: > 0 } reads ? L.Format("RemoteReadSummary", reads.Min(r => r.FullReadAt).ToLocalTime().ToString("g", L.Culture)) : "";
+    private DateTimeOffset? lastCheckedOnDisk;
+    /// <summary>When this folder was last compared with SharePoint: the comparison in the list, else the last completed one (window, logon check or CLI).</summary>
+    public string LastCheckedText => (scan?.ScannedAt ?? lastCheckedOnDisk) is { } at ? L.Format("LastChecked", at.ToLocalTime().ToString("g", L.Culture)) : "";
+    /// <summary>Reads the time of the file every completed scan writes. Creates nothing (DataRootFor only computes a path) and never runs in demo.</summary>
+    internal void ReadLastChecked()
+    {
+        lastCheckedOnDisk = null;
+        if (!Demo && SiteUrl.Length > 0 && LocalRoot.Length > 0)
+            try
+            {
+                string data = Workspace.DataRootFor(SiteUrl, LocalRoot); var file = new FileInfo(Path.Combine(data, "last-scan-io.json")); if (file.Exists) lastCheckedOnDisk = file.LastWriteTime;
+                // "Open reports folder" works without a Compare in this session, and never opens the folder of the connection before. A run of this connection stays.
+                if (!reportDirectory.StartsWith(data, StringComparison.OrdinalIgnoreCase)) { reportDirectory = Directory.Exists(data) ? data : ""; OpenReportsCommand.Update(); }
+            }
+            catch (Exception ex) when (ex is OperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
+        Raise(nameof(LastCheckedText));
+    }
     public string IoSummary => statistics == null ? "" : FormatIo(statistics);
     public string IdleInfo => idle?.LastError is { } issue ? L["Error" + issue.Code] + " " + issue.Path
         : idle?.PausedByUser == true ? L["IdlePaused"] : idle?.Active == true ? L["IdleChecking"] : idle?.LastResult is { } result ? L.Format("IdleChecked", result.VerifiedBlocks, FileRow.FormatBytes(result.ReadBytes, L.Culture)) : L["IdleCheckHint"];
@@ -135,63 +153,109 @@ public sealed partial class MainViewModel : Observable, IDisposable
         Raise(nameof(IdleInfo)); CancelCommand.Update();
         // The mismatch asks for a new Compare: drop the scan once per report. Every operation pauses the idle check (Changed), so
         // without this the Compare the message asks for would be dropped again before Apply could use it.
-        if (idle?.LastError is { Code: "HashCacheMismatch" } mismatch && !ReferenceEquals(mismatch, handledMismatch)) { handledMismatch = mismatch; scan = null; }
+        if (idle?.LastError is { Code: "HashCacheMismatch" } mismatch && !ReferenceEquals(mismatch, handledMismatch))
+        {
+            handledMismatch = mismatch; scan = null; RefreshPlan();
+            // Without the scan the download button is disabled; the error area is the only place on this window that can say why.
+            SetLocalizedError(() => L["ErrorHashCacheMismatch"] + Environment.NewLine + mismatch.Path); ErrorDetail = mismatch.Detail ?? "";
+        }
         ApplyCommand.Update();
     }
-    public bool ConnectionExpanded { get => connectionExpanded; set => Set(ref connectionExpanded, value); }
-    public int LanguageIndex { get => languageIndex; set { if (Set(ref languageIndex, value)) { string language = value == 1 ? "en-US" : "vi-VN"; L.Switch(language); Persist(s => s.Language = language); } } }
-    public int ProfileIndex { get => profileIndex; set { if (Set(ref profileIndex, value)) { LoadProfileFields(); InvalidateConnection(); } } }
-    public string ProfileName { get => profileName; set => Set(ref profileName, value); }
-    public string Tenant { get => tenant; set => Set(ref tenant, value); }
-    public string Client { get => client; set => Set(ref client, value); }
+    public bool ConnectionExpanded { get => connectionExpanded; set { if (Set(ref connectionExpanded, value)) Raise(nameof(ConnectionSummary)); } }
+    /// <summary>From where to where, shown beside the title of the closed connection panel.</summary>
+    public string ConnectionSummary => ConnectionExpanded || SiteUrl.Length == 0 ? "" :
+        (Uri.TryCreate(SiteUrl.Trim(), UriKind.Absolute, out var site) ? site.Host + Uri.UnescapeDataString(site.AbsolutePath).TrimEnd('/') : SiteUrl) + "  →  " + LocalRoot;
+    // One of two menu entries. Choosing the current one again must not clear its mark, so the change is always announced.
+    public bool IsVietnamese { get => languageIndex == 0; set { if (value) LanguageIndex = 0; Raise(); } }
+    public bool IsEnglish { get => languageIndex == 1; set { if (value) LanguageIndex = 1; Raise(); } }
+    public int LanguageIndex { get => languageIndex; set { if (Set(ref languageIndex, value)) { Raise(nameof(IsVietnamese)); Raise(nameof(IsEnglish)); string language = value == 1 ? "en-US" : "vi-VN"; L.Switch(language); Persist(s => s.Language = language); } } }
+    /// <summary>The profile the main window connects with.</summary>
+    public int ProfileIndex
+    {
+        get => profileIndex;
+        set
+        {
+            if (replacingProfile) { profileIndex = value; return; }
+            if (!Set(ref profileIndex, value)) return;
+            InvalidateConnection(); RefreshProfileNotice();
+            if (!NeedsProfile && Equals(errorFormatter, (Func<string>)ChooseProfile)) Error = ""; // just done
+        }
+    }
+    private string ChooseProfile() => L["ChooseMissingProfile"];
+    public bool NeedsProfile => !Demo && (ProfileIndex < 0 || ProfileIndex >= Profiles.Count);
+    public string ProfileNotice => NeedsProfile && Profiles.Count == 0 ? L["ProfileNeeded"] : "";
+    private void RefreshProfileNotice() { Raise(nameof(NeedsProfile)); Raise(nameof(ProfileNotice)); }
+    // ---- The profile dialog. It edits a copy: nothing below touches ProfileIndex or the connection before SaveProfileAsync. ----
+    private int editIndex = -1;
+    private bool replacingProfile; // replacing the selected item makes both bound lists write -1 back for a moment: taken over without acting on it, or the lists stay blank
+    private string profileProblem = "";
+    private Func<string>? saveError;
+    /// <summary>The profile shown in the dialog; -1 for a new one.</summary>
+    public int EditIndex { get => editIndex; set { if (replacingProfile) editIndex = value; else if (Set(ref editIndex, value)) LoadProfileFields(); } }
+    public string ProfileName { get => profileName; set { if (Set(ref profileName, value)) ProfileProblem = ""; } }
+    public string Tenant { get => tenant; set { if (Set(ref tenant, value)) ProfileProblem = ""; } }
+    public string Client { get => client; set { if (Set(ref client, value)) ProfileProblem = ""; } }
+    /// <summary>Why the last Save in the dialog was refused.</summary>
+    public string ProfileProblem { get => profileProblem; private set => Set(ref profileProblem, value); }
+    /// <summary>Starts from what is saved: the profile in use, without anything typed and not saved last time.</summary>
+    internal void BeginProfileEdit() { editIndex = ProfileIndex; Raise(nameof(EditIndex)); LoadProfileFields(); }
     public int ModeIndex { get => modeIndex; set { if (Set(ref modeIndex, value)) { foreach (var r in Rows) r.RefreshText(); RefreshPlan(); } } }
     public int StatusFilterIndex { get => statusFilterIndex; set { if (Set(ref statusFilterIndex, value)) FilesView.Refresh(); } }
     public FileRow? SelectedRow { get => selectedRow; set { Set(ref selectedRow, value); Raise(nameof(Details)); Raise(nameof(SelectedPath)); Raise(nameof(MetadataItems)); Raise(nameof(SelectedFileError)); RecheckFileCommand?.Update(); } }
-    public string Details => SelectedRow?.Details ?? L["DetailsHint"];
-    public string SelectedPath => SelectedRow?.Path ?? L["DetailsHint"];
+    public string Details => SelectedRow?.Details ?? "";
+    public string SelectedPath => SelectedRow?.Path ?? "";
     public string SelectedFileError => SelectedRow?.Entry.Issue is { } issue ? TransferMessages.Format(L, issue.Code, issue.Diagnostic) : "";
     public IReadOnlyList<MetadataDisplay> MetadataItems
     {
         get
         {
             var rows = new List<MetadataDisplay>();
-            if (SelectedRow?.Entry.Local is { } local)
-            {
-                rows.Add(new(L["HashBasisLabel"], L[local.HashBasis == HashBasis.Saved ? "SavedHash" : "FreshHash"]));
-                rows.Add(new(L["LastHashedAt"], local.LastHashedAt?.ToLocalTime().ToString("g", L.Culture) ?? L["UnknownTime"]));
-            }
             if (SelectedRow?.Entry.Remote is not { } r) return rows;
-            var m = r.Metadata;
-            rows.Add(new(L["MetadataReadAt"], m.ObservedAt?.ToLocalTime().ToString("g", L.Culture) ?? L["UnknownTime"]));
+            var m = r.Metadata; JsonElement fields = m.Fields, displayValues = m.DisplayValues; // each read parses
             foreach (var c in m.Columns.EnumerateArray())
             {
                 if (c.TryGetProperty("Hidden", out var hidden) && hidden.GetBoolean()) continue;
                 string n = c.GetProperty("InternalName").GetString()!;
-                string value = MetadataFields.TryGet(m.DisplayValues, c, out var d) ? d.ToString() : MetadataFields.TryGet(m.Fields, c, out var raw) ? raw.ToString() : "";
+                string value = MetadataFields.TryGet(displayValues, c, out var d) ? d.ToString() : MetadataFields.TryGet(fields, c, out var raw) ? raw.ToString() : "";
                 if (value.Length > 0) rows.Add(new(c.GetProperty("Title").ToString(), value));
             }
-            if (rows.Count == 0) foreach (var p in m.Fields.EnumerateObject()) rows.Add(new(p.Name, p.Value.ToString()));
+            if (rows.Count == 0) foreach (var p in fields.EnumerateObject()) rows.Add(new(p.Name, p.Value.ToString()));
             return rows;
         }
     }
     // Formatted here with the UI culture: a XAML StringFormat would use the window's default en-US language (10,000 in Vietnamese).
-    public IReadOnlyList<SummaryStat> SummaryStats => [
-        new(L["StatTotal"],Rows.Count,"#172C43",L.Culture),new(L["StatMatch"],Rows.Count(x=>x.Entry.Status==DiffStatus.Match),"#047857",L.Culture),
-        new(L["StatMissing"],Rows.Count(x=>x.Entry.Status==DiffStatus.MissingLocal),"#086A72",L.Culture),new(L["StatDifferent"],Rows.Count(x=>x.Entry.IsDifference),"#995E13",L.Culture),
-        new(L["StatLocal"],Rows.Count(x=>x.Entry.Status==DiffStatus.LocalOnly),"#52657B",L.Culture),new(L["StatReview"],Rows.Count(x=>x.Entry.Status is DiffStatus.Error or DiffStatus.Unverified),"#6941C6",L.Culture)];
-    public string Error { get => errorFormatter?.Invoke() ?? error; private set { errorFormatter = null; Set(ref error, value); Raise(nameof(Error)); } }
+    public IReadOnlyList<SummaryStat> SummaryStats
+    {
+        get
+        {
+            int all = 0, missing = 0, different = 0, localOnly = 0, review = 0;
+            foreach (var row in ActiveRows)
+            {
+                all++;
+                if (row.Entry.IsDifference) different++;
+                else if (row.Entry.Status == DiffStatus.MissingLocal) missing++;
+                else if (row.Entry.Status == DiffStatus.LocalOnly) localOnly++;
+                else if (row.Entry.Status is DiffStatus.Error or DiffStatus.Unverified) review++;
+            }
+            return [new(L["StatTotal"], all, "#172C43", L.Culture), new(L["StatMissing"], missing, "#086A72", L.Culture), new(L["StatDifferent"], different, "#995E13", L.Culture),
+                new(L["StatLocal"], localOnly, "#52657B", L.Culture), new(L["StatReview"], review, "#6941C6", L.Culture)];
+        }
+    }
+    /// <summary>While skip-folders.json cannot be read, this always says so first: the user's rules are not in force, whatever else is reported.</summary>
+    public string Error { get => WithSkipIssue(IssueText, errorFormatter?.Invoke() ?? error); private set { errorFormatter = null; Set(ref error, value); Raise(nameof(Error)); } }
     internal void SetLocalizedError(Func<string> formatter) { errorFormatter = formatter; Raise(nameof(Error)); }
-    public string ErrorDetail { get => errorDetail; private set { Set(ref errorDetail, value); CopyErrorCommand?.Update(); } }
+    private string WithSkipIssue(Func<OperationException, string> text, string own) => SkipFoldersIssue is not { } issue ? own : own.Length == 0 ? text(issue) : text(issue) + Environment.NewLine + own;
+    public string ErrorDetail { get => WithSkipIssue(e => e.ToString(), errorDetail); private set { Set(ref errorDetail, value); CopyErrorCommand?.Update(); } }
     public string StatusText => L.Format(statusCode, completed, total);
     public string ProgressPath { get => progressPath; private set => Set(ref progressPath, value); }
     public double ProgressPercent => total > 0 ? Math.Clamp(100d * completed / total, 0, 100) : 0;
     public bool Indeterminate => Busy && total == 0;
-    public string Summary => L.Format("Summary", Rows.Count, Rows.Count(x => x.Entry.Status == DiffStatus.Match), Rows.Count(x => x.Entry.Status == DiffStatus.MissingLocal), Rows.Count(x => x.Entry.IsDifference), Rows.Count(x => x.Entry.Status == DiffStatus.LocalOnly), Rows.Count(x => x.Entry.Status is DiffStatus.Error or DiffStatus.Unverified));
-    public SyncPlan CurrentPlan => DiffService.Plan(Rows.Select(x => x.Entry), Rows.Where(x => x.Selected).Select(x => SafePaths.Key(x.Path)).ToHashSet(), (OverwriteMode)ModeIndex);
-    public string Estimate
-    {
-        get { var p = CurrentPlan; return L.Format("Estimate", p.Missing, p.Replacements, p.Reused, FileRow.FormatBytes(p.NetworkBytes, L.Culture), FileRow.FormatBytes(p.BackupBytes, L.Culture)); }
-    }
+    /// <summary>Never a file in a skipped folder, also not with "Replace all differences".</summary>
+    public SyncPlan CurrentPlan { get { var rows = ActiveRows.ToList(); return DiffService.Plan(rows.Select(x => x.Entry), rows.Where(x => x.Selected).Select(x => SafePaths.Key(x.Path)).ToHashSet(), (OverwriteMode)ModeIndex); } }
+    private SyncPlan? shownPlan; // computed once per RefreshPlan for the two texts below; null while the list is empty
+    /// <summary>What the main button will do now; empty before the first Compare.</summary>
+    public string Estimate => shownPlan is not { } p ? "" : p.Items.Count == 0 ? L["EstimateNothing"] : L.Format("Estimate", p.Missing, p.Replacements, FileRow.FormatBytes(p.NetworkBytes, L.Culture));
+    public string? EstimateDetail => shownPlan is not { Items.Count: > 0 } p ? null : L.Format("EstimateDetail", p.Reused, FileRow.FormatBytes(p.BackupBytes, L.Culture));
     public AsyncCommand ConnectCommand { get; }
     public AsyncCommand ForgetSignInCommand { get; }
     public AsyncCommand ScanCommand { get; }
@@ -205,9 +269,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public RelayCommand ClearVisibleCommand { get; }
     public RelayCommand OpenReportsCommand { get; }
     public RelayCommand CopyErrorCommand { get; }
+    /// <summary>Only here: a delegate written inside an async method lives in that method's closure, and every row would keep all of it (an old plan, for example) alive.</summary>
+    private FileRow Row(DiffEntry entry) => new(entry, L, () => (OverwriteMode)ModeIndex, RefreshPlan);
     private bool FilterRow(object o)
     {
-        if (o is not FileRow r) return false;
+        if (o is not FileRow r || skip.IsSkipped(r.Entry)) return false;
         if (Filter.Length > 0 && !r.Path.Contains(Filter, StringComparison.CurrentCultureIgnoreCase)) return false;
         return StatusFilterIndex switch { 1 => r.Entry.Status == DiffStatus.MissingLocal, 2 => r.Entry.IsDifference, 3 => r.Entry.Status == DiffStatus.LocalOnly, 4 => r.Entry.Status is DiffStatus.Error or DiffStatus.Unverified, 5 => r.Entry.Status == DiffStatus.Match, 6 => locallyChanged.Contains(SafePaths.Key(r.Path)), _ => true };
     }
@@ -220,27 +286,53 @@ public sealed partial class MainViewModel : Observable, IDisposable
         mappingWarnings = warnings;
         Raise(nameof(MappingWarningText));
     }
-    private void InvalidateConnection() { connected = false; scan = null; installed.Clear(); locallyChanged = new HashSet<string>(); Libraries.Clear(); Rows.Clear(); SetMappingWarnings([]); RefreshPlan(); RefreshStartup(); }
-    private void LoadProfileFields() { if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) { ProfileName = Tenant = Client = ""; return; } var p = Profiles[ProfileIndex]; ProfileName = p.Name; Tenant = p.TenantId; Client = p.ClientId; }
-    private void AddProfile() { ProfileIndex = -1; ProfileName = ""; Tenant = ""; Client = ""; InvalidateConnection(); }
-    private async void SaveProfile()
+    private void InvalidateConnection() { if (connected) SetStatus("Ready"); connected = false; scan = null; installed.Clear(); locallyChanged = new HashSet<string>(); Libraries.Clear(); Rows.Clear(); SetMappingWarnings([]); RefreshPlan(); RefreshStartup(); }
+    private void LoadProfileFields()
+    {
+        var p = EditIndex >= 0 && EditIndex < Profiles.Count ? Profiles[EditIndex] : new("", "", "");
+        ProfileName = p.Name; Tenant = p.TenantId; Client = p.ClientId; ProfileProblem = ""; ForgetSignInCommand.Update();
+    }
+    private void AddProfile() { EditIndex = -1; LoadProfileFields(); }
+    /// <summary>The field that is wrong, in words; null when the profile can be saved. The same rules as <see cref="ProfileCatalog.Valid"/>.</summary>
+    private string? CheckProfile(ConnectionProfile p, ConnectionProfile? previous)
+    {
+        if (p.Name.Length == 0) return L["ProfileNameNeeded"];
+        if (Profiles.Any(other => other != previous && SafePaths.Key(other.Name) == SafePaths.Key(p.Name))) return L["ProfileNameUsed"];
+        if (!ProfileCatalog.Valid(p with { ClientId = Guid.Empty.ToString() })) return L["ProfileTenantInvalid"];
+        return ProfileCatalog.Valid(p) ? null : L["ProfileClientInvalid"];
+    }
+    /// <returns>False when the profile was not saved; <see cref="ProfileProblem"/> says why.</returns>
+    internal async Task<bool> SaveProfileAsync()
     {
         Busy = true;
         try
         {
             var p = new ConnectionProfile(ProfileName.Trim(), Tenant.Trim(), Client.Trim());
-            if (string.IsNullOrEmpty(p.Name) || !Guid.TryParse(p.ClientId, out _) || string.IsNullOrWhiteSpace(p.TenantId)) throw new OperationException("InvalidProfile");
-            int i = ProfileIndex;
+            int i = EditIndex;
             var previous = i >= 0 && i < Profiles.Count ? Profiles[i] : null;
-            if (!Demo)
+            if (CheckProfile(p, previous) is { } problem) { ProfileProblem = problem; return false; }
+            if (Demo) p = new ProfileCatalog { Profiles = [.. Profiles] }.Save(p, previous); // in memory only
+            else
                 await CatalogStore.EditAsync<ProfileCatalog>(CatalogStore.ProfilesPath, catalog =>
                     p = catalog.Save(p, previous, makeDefault: true));
-            if (previous != null) Profiles[i] = p; else { Profiles.Add(p); i = Profiles.Count - 1; }
-            profileIndex = i; Raise(nameof(ProfileIndex)); InvalidateConnection(); Error = "";
+            bool used = i == profileIndex; replacingProfile = true;
+            try { if (previous != null) Profiles[i] = p; else { Profiles.Add(p); i = Profiles.Count - 1; } }
+            finally { replacingProfile = false; }
+            // The id survives only with the same tenant and client: a new name, or no change at all, keeps the connection and the list.
+            bool same = used && p.Id == previous?.Id;
+            profileIndex = i; Raise(nameof(ProfileIndex)); BeginProfileEdit(); RefreshProfileNotice();
+            // Otherwise the next step is to connect, and that button is in the panel. A message about the list that stays must stay too.
+            if (!same) { InvalidateConnection(); ConnectionExpanded = true; SetStatus("Ready"); }
+            if (!same || saveError != null && ReferenceEquals(errorFormatter, saveError)) { Error = ""; ErrorDetail = ""; ShowCatalogIssues(); }
+            RefreshStartup();
+            return true;
         }
+        catch (OperationException ex) when (ex.Code == "InvalidProfile") { ProfileProblem = L["ProfileNameUsed"]; return false; } // the name was added elsewhere (CLI) meanwhile
         catch (OperationException ex) { SetError(ex); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetError(new OperationException("SettingsWrite", SettingsStore.PathName, ex)); }
         finally { Busy = false; }
+        saveError = errorFormatter; ProfileProblem = saveError!(); // the main window shows it too, with its details, but the dialog covers it
+        return false;
     }
     private void Browse()
     {
@@ -302,55 +394,46 @@ public sealed partial class MainViewModel : Observable, IDisposable
         {
             var permissions = session.PermissionReports;
             SetLocalizedError(() => PermissionMessages.Format(L, permissions));
-            ErrorDetail = JsonSerializer.Serialize(PermissionMessages.Audit(permissions), JsonFiles.Options);
-            try { ErrorDetail += Environment.NewLine + PermissionMessages.Save(L, permissions); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ErrorDetail += Environment.NewLine + L["LogWriteFailed"] + ": " + ex.Message; }
+            string audit = JsonSerializer.Serialize(PermissionMessages.Audit(permissions), JsonFiles.Options);
+            try { audit += Environment.NewLine + PermissionMessages.Save(L, permissions); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { audit += Environment.NewLine + L["LogWriteFailed"] + ": " + ex.Message; }
+            ErrorDetail = audit;
         }
+        if (SkipFoldersIssue != null) ReloadSkipFolders(); // perhaps repaired since, or only locked for a moment
         ShowCatalogIssues();
+        ReadLastChecked();
         RefreshStartup();
         SetStatistics(measurements.Snapshot(), "Connect");
     }
     private async Task ForgetSignInAsync(CancellationToken ct)
     {
-        if (ProfileIndex < 0 || ProfileIndex >= Profiles.Count) throw new OperationException("InvalidProfile", CatalogStore.ProfilesPath);
-        await BrowserAuthentication.Shared(Profiles[ProfileIndex], SettingsStore.TokenCacheDirectory).ForgetAsync(ct);
-        reader?.Dispose(); reader = null; InvalidateConnection(); ConnectionExpanded = true; SetStatus("SignInForgotten");
+        // The profile shown in the dialog, which need not be the one in use. Two profiles with the same registration share one sign-in.
+        if (EditIndex < 0 || EditIndex >= Profiles.Count) throw new OperationException("InvalidProfile", CatalogStore.ProfilesPath);
+        var forgotten = BrowserAuthentication.Shared(Profiles[EditIndex], SettingsStore.TokenCacheDirectory);
+        await forgotten.ForgetAsync(ct);
+        if (NeedsProfile || ReferenceEquals(forgotten, BrowserAuthentication.Shared(Profiles[ProfileIndex], SettingsStore.TokenCacheDirectory)))
+        { reader?.Dispose(); reader = null; InvalidateConnection(); ConnectionExpanded = true; }
+        SetStatus("SignInForgotten");
     }
     private async Task ScanAsync(CancellationToken ct)
     {
         if (reader == null) throw new OperationException("InvalidProfile");
+        Error = ""; ErrorDetail = ""; // pausing the idle check may just have shown its request for this very Compare
         var selected = Libraries.Where(x => x.Selected).Select(x => x.Value).ToArray();
         string site = DiffService.NormalizeSite(SiteUrl), root = LocalRoot; var progress = CreateProgress();
         var options = new ScanOptions(RehashAllLocal, ReadAllRemote);
+        // Let go of the window's own previous result first: a second Compare would otherwise hold both. A Compare that fails or is stopped leaves an empty list.
+        // A pending offer of the tray ("Details" on its card) keeps its scan until this Compare has succeeded.
+        scan = null; SelectedRow = null; Rows.Clear(); installed.Clear(); locallyChanged = new HashSet<string>(); RefreshPlan(); RefreshStartup();
         scan = await Task.Run(() => new DiffService(reader).ScanAsync(site, root, selected, progress, ct, options: options), ct);
+        lastCheckedOnDisk = scan.ScannedAt;
         SetStatistics(scan.Statistics, "Compare"); RehashAllLocal = false; ReadAllRemote = false;
         var workspace = new Workspace(site, root);
-        // Keep the workspace selection for existing CLI callers without a saved connection.
-        LibrarySelection? previous;
-        try { previous = LibrarySelectionStore.Read(workspace.DataRoot); }
-        catch (OperationException) { previous = null; }
-        if (scan.Issues.Count == 0 && singleLibrary == null && !agentScope)
-        {
-            await LibrarySelectionStore.WriteAsync(workspace, LibrarySelectionStore.Merge(previous, Libraries.Select(x => x.Value), selected, DateTimeOffset.Now), ct);
-            if (openedEntry is { } entry)
-            {
-                try
-                {
-                    await CatalogStore.EditAsync<ConnectionHistory>(CatalogStore.HistoryPath, catalog =>
-                    {
-                        catalog.SaveGroup(entry.Id, selected.Select(l => LibrarySelectionStore.Id(l.Id)).ToArray());
-                        history = catalog;
-                        openedEntry = catalog.Entries.Find(e => e.Id == entry.Id);
-                    }, ct);
-                }
-                catch (OperationException ex) when (ex.Code is "SettingsRead" or "SettingsWrite" or "SettingsBusy")
-                { RememberIssue(ex); ShowCatalogIssues(); }
-            }
-        }
         // The scan hands over the manifest digest it already holds; loading the manifest again here would block the window.
         installed = new(scan.Installed ?? new Dictionary<string, InstalledDigest>(), StringComparer.Ordinal);
         locallyChanged = DiffService.LocallyChangedKeys(scan.Entries, installed);
-        Rows.Clear(); foreach (var e in scan.Entries) Rows.Add(new(e, L, () => (OverwriteMode)ModeIndex, RefreshPlan));
+        await ReadSkipFoldersAsync(); UseSkipRules();
+        Rows.Clear(); foreach (var e in scan.Entries) Rows.Add(Row(e));
         modeIndex = 0; Raise(nameof(ModeIndex));
         reportDirectory = workspace.DataRoot;
         if (scan.Issues.Count > 0)
@@ -361,7 +444,34 @@ public sealed partial class MainViewModel : Observable, IDisposable
         if (scan.Issues.Count > 0) ErrorDetail = string.Join(Environment.NewLine + Environment.NewLine, scan.Issues.Select(x => $"{x.Code}: {x.Path}\n{x.Detail}"));
         if (handledMismatch != null) idle?.Acknowledge(handledMismatch);
         WorkspaceChanged?.Invoke();
-        SetStatus("ScanComplete", Rows.Count, Rows.Count); RefreshPlan(); RefreshStartup();
+        int shown = ActiveRows.Count(); SetStatus("ScanComplete", shown, shown); RefreshPlan(); RefreshStartup();
+        // Last: the comparison is finished and stays in the list, also when its library choice cannot be saved. Stop has nothing left to stop.
+        if (scan.Issues.Count == 0 && singleLibrary == null && !agentScope) await SaveSelectionAsync(workspace, selected);
+    }
+    private async Task SaveSelectionAsync(Workspace workspace, LibraryInfo[] selected)
+    {
+        // Keep the workspace selection for existing CLI callers without a saved connection.
+        try
+        {
+            LibrarySelection? previous;
+            try { previous = LibrarySelectionStore.Read(workspace.DataRoot); }
+            catch (OperationException) { previous = null; } // damaged; a file that is only locked must not lose the libraries it remembers
+            await LibrarySelectionStore.WriteAsync(workspace, LibrarySelectionStore.Merge(previous, Libraries.Select(x => x.Value), selected, DateTimeOffset.Now), CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { SetError(new OperationException("SettingsWrite", Path.Combine(workspace.DataRoot, LibrarySelectionStore.FileName), ex)); }
+        if (openedEntry is not { } entry) return;
+        try
+        {
+            await CatalogStore.EditAsync<ConnectionHistory>(CatalogStore.HistoryPath, catalog =>
+            {
+                catalog.SaveGroup(entry.Id, selected.Select(l => LibrarySelectionStore.Id(l.Id)).ToArray());
+                history = catalog;
+                openedEntry = catalog.Entries.Find(e => e.Id == entry.Id);
+            });
+        }
+        catch (OperationException ex) when (ex.Code is "SettingsRead" or "SettingsWrite" or "SettingsBusy")
+        { RememberIssue(ex); ShowCatalogIssues(); }
     }
     private async Task RecheckFileAsync(CancellationToken ct)
     {
@@ -394,7 +504,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         // nothing new, so the file keeps its earlier answer. Update the set before the row is replaced, so the view filters the new row with it.
         if (!failed) locallyChanged = DiffService.MergeLocallyChanged(locallyChanged, [entry!], DiffService.LocallyChangedKeys([entry!], installed));
         ModeIndex = (int)OverwriteMode.KeepLocal;
-        var replacement = new FileRow(entry!, L, () => (OverwriteMode)ModeIndex, RefreshPlan) { Selected = false };
+        var replacement = Row(entry!); replacement.Selected = false;
         Rows[index] = replacement;
         SelectedRow = replacement;
         scan = currentScan with { Entries = Rows.Select(x => x.Entry).ToArray(), IsPartial = true };
@@ -406,13 +516,17 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private static DiffEntry FailedEntry(DiffEntry entry, OperationIssue issue) =>
         new() { RelativePath = entry.RelativePath, Local = entry.Local, Remote = entry.Remote, Status = DiffStatus.Error, Issue = issue };
 
+    /// <summary>Static and separate, so that the plan (the old metadata of every planned file) is in no closure of <see cref="ApplyAsync"/> that the new list or its error text keeps.</summary>
+    private static Task<ApplyResult> StartApplyAsync(SharePointReader reader, ScanResult scan, SyncPlan plan, IProgress<OperationProgress> progress, CancellationToken ct) =>
+        Task.Run(() => new SyncEngine(reader).ApplyAsync(scan, plan, progress, ct), ct);
     private async Task ApplyAsync(CancellationToken ct)
     {
         if (reader == null || scan == null) return;
         var plan = CurrentPlan;
         // Clicking Apply after the explicit mode/selection and estimate is the user's authorization.
+        // The engine gets the complete scan, skipped folders included: only the plan is filtered (retention needs every entry).
         var progress = CreateProgress();
-        var result = await Task.Run(() => new SyncEngine(reader).ApplyAsync(scan, plan, progress, ct), ct);
+        var result = await StartApplyAsync(reader, scan, plan, progress, ct);
         SetStatistics(result.Statistics, "Apply");
         reportDirectory = result.RunDirectory;
         var completedResults = result.Results.Where(r => r.Status is "Verified" or "DownloadedUnverified").ToDictionary(r => SafePaths.Key(r.Path));
@@ -425,13 +539,13 @@ public sealed partial class MainViewModel : Observable, IDisposable
             // The manifest now records exactly these bytes as the verified SharePoint version.
             installed[SafePaths.Key(row.Path)] = new(completed.NewSha256 ?? throw new InvalidOperationException("Successful transfer has no installed hash: " + row.Path), completed.SharePointHash);
             var latest = completed.InstalledRemote ?? throw new InvalidOperationException("Successful transfer has no installed metadata: " + row.Path);
-            Rows[i] = new(new()
+            Rows[i] = Row(new()
             {
                 RelativePath = e.RelativePath,
                 Remote = latest,
                 Local = completed.InstalledLocal ?? throw new InvalidOperationException("Successful transfer has no installed hashes: " + row.Path),
                 Status = latest?.QuickXorHash is { Length: > 0 } ? DiffStatus.Match : DiffStatus.Unverified
-            }, L, () => (OverwriteMode)ModeIndex, RefreshPlan);
+            });
         }
         // Installed files now equal SharePoint, so they are no longer "locally changed".
         locallyChanged = locallyChanged.Where(k => !success.Contains(k)).ToHashSet(); FilesView.Refresh();
@@ -446,7 +560,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 if (!failuresByPath.TryGetValue(SafePaths.Key(row.Path), out var failure)) continue;
                 bool wasSelected = SelectedRow == row;
                 var issue = new OperationIssue(failure.Error ?? "TransferFailed", failure.Path, Diagnostic: failure.Diagnostic);
-                var failedRow = new FileRow(FailedEntry(row.Entry, issue), L, () => (OverwriteMode)ModeIndex, RefreshPlan);
+                var failedRow = Row(FailedEntry(row.Entry, issue));
                 Rows[i] = failedRow;
                 if (wasSelected) SelectedRow = failedRow;
             }
@@ -461,7 +575,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         scan = scan with { Entries = Rows.Select(x => x.Entry).ToArray(), IsPartial = true };
         SetStatus(result.Cancelled || result.StopReason != null ? "Cancelled" : "ApplyComplete", success.Count, result.Results.Count);
         WorkspaceChanged?.Invoke();
-        await File.WriteAllTextAsync(Path.Combine(reportDirectory, "summary.txt"), L.Format("ReportSummary", success.Count, failed.Length, result.Results.Sum(x => x.BytesDownloaded), reportDirectory), CancellationToken.None);
+        await File.WriteAllTextAsync(Path.Combine(reportDirectory, "summary.txt"), FormatSummary(L, result, success.Count, failed.Length, skippedCount), CancellationToken.None);
         RefreshPlan();
     }
     private IProgress<OperationProgress> CreateProgress()
@@ -472,14 +586,16 @@ public sealed partial class MainViewModel : Observable, IDisposable
             if (p.TotalBytes > 0) { completed = (int)Math.Min(1000, 1000d * p.Bytes / p.TotalBytes); total = 1000; Raise(nameof(ProgressPercent)); }
         }));
     }
-    private async Task RunAsync(Func<CancellationToken, Task> action)
+    /// <param name="relieve">The action holds a whole scan or manifest: collect and return the memory once it has ended, also when it failed.</param>
+    /// <param name="stopped">The status after Stop.</param>
+    private async Task RunAsync(Func<CancellationToken, Task> action, bool relieve = false, string stopped = "Cancelled")
     {
         if (Busy) return; Busy = true; Error = ""; ErrorDetail = ""; cancellation = new(); completed = total = 0;
         try { if (idle != null) await idle.PauseAsync(); await action(cancellation.Token); }
-        catch (OperationCanceledException) { SetStatus("Cancelled"); }
+        catch (OperationCanceledException) { SetStatus(stopped); }
         catch (Exception ex) when (ex is OperationException or IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException)
         { SetError(ex); SetStatus("Failed"); }
-        finally { Busy = false; cancellation.Dispose(); cancellation = null; Raise(nameof(Indeterminate)); RefreshPlan(); }
+        finally { Busy = false; cancellation.Dispose(); cancellation = null; Raise(nameof(Indeterminate)); RefreshPlan(); if (relieve) Application.Current.Dispatcher.RelieveMemoryWhenIdle(); }
     }
     internal Task BackgroundWorkForSmokeAsync()
     {
@@ -491,27 +607,36 @@ public sealed partial class MainViewModel : Observable, IDisposable
             {
                 for (int i = 0; i < 200; i++) { ct.ThrowIfCancellationRequested(); progress.Report(new("Hashing", i, 200, "synthetic")); await Task.Delay(50, ct); }
             }, ct);
-        });
+        }, relieve: true);
     }
+    /// <summary>The real Apply in demo, against the stand-in for SharePoint that the smoke run passed to <see cref="LoadAgentScan"/>.</summary>
+    internal Task ApplyForSmokeAsync() => Demo ? RunAsync(ApplyAsync, relieve: true) : throw new InvalidOperationException("The synthetic download requires demo mode");
     private void SetError(Exception ex)
     {
-        string code = ex is OperationException op ? op.Code : ex is IOException ? "FileIoError" : "Unexpected";
+        string code = ex is OperationException op ? op.Code : ex is IOException or UnauthorizedAccessException ? "FileIoError" : ex is System.Net.Http.HttpRequestException ? "HttpError" : "Unexpected";
+        // These are solved in the connection panel, which closes itself after a successful connect.
+        if (code is "SignInRequired" or "AuthenticationFailed" or "AuthNetworkFailed" or "TokenCacheUnavailable" or "SignInAccountChanged" or "InvalidProfile" or "InvalidSite" or "InvalidRoot") ConnectionExpanded = true;
         string action = StatusText; string? path = (ex as OperationException)?.ItemPath ?? ProgressPath;
-        string? log = null;
-        try { log = ErrorDetails.Save(ex, action, path); }
-        catch (Exception logError) when (logError is IOException or UnauthorizedAccessException) { log = L["LogWriteFailed"] + ": " + logError.Message; }
-        SetLocalizedError(() => L["Error" + code] + Environment.NewLine + ex.GetBaseException().Message + (path != null ? Environment.NewLine + path : ""));
+        string log = SaveLog(L, ex, action, path);
+        // Words only; the code and the exception are in ErrorDetail and the log.
+        SetLocalizedError(() => L["Error" + code] + (string.IsNullOrEmpty(path) ? "" : Environment.NewLine + path));
         ErrorDetail = ErrorDetails.Format(ex, action, path, log);
     }
+    /// <returns>The path of the log, or why it could not be written.</returns>
+    internal static string SaveLog(LocalizationService l, Exception ex, string action, string? path)
+    {
+        try { return ErrorDetails.Save(ex, action, path); }
+        catch (Exception logError) when (logError is IOException or UnauthorizedAccessException) { return l["LogWriteFailed"] + ": " + logError.Message; }
+    }
     private void SetStatus(string code, int done = 0, int count = 0) { statusCode = code; completed = done; total = count; Raise(nameof(StatusText)); Raise(nameof(ProgressPercent)); Raise(nameof(Indeterminate)); }
-    private void RefreshPlan() { if (bulkSelecting) return; Raise(nameof(Estimate)); Raise(nameof(Summary)); Raise(nameof(SummaryStats)); Raise(nameof(HashSummary)); Raise(nameof(RemoteReadSummary)); Raise(nameof(IoSummary)); Raise(nameof(Details)); Raise(nameof(SelectedPath)); Raise(nameof(MetadataItems)); Raise(nameof(SelectedFileError)); Raise(nameof(IdleInfo)); UpdateCommands(); }
-    private void RefreshLanguage() { foreach (var r in Rows) r.RefreshText(); FilesView.Refresh(); Raise(nameof(StatusText)); Raise(nameof(Error)); Raise(nameof(RootHint)); Raise(nameof(ScopeHint)); Raise(nameof(MappingWarningText)); RefreshPlan(); RefreshStartup(); }
+    private void RefreshPlan() { if (bulkSelecting) return; skippedCount = CountSkipped(skip); shownPlan = Rows.Count == 0 ? null : CurrentPlan; Raise(nameof(SkipFoldersLabel)); Raise(nameof(Estimate)); Raise(nameof(EstimateDetail)); Raise(nameof(SummaryStats)); Raise(nameof(LastCheckedText)); Raise(nameof(HashSummary)); Raise(nameof(RemoteReadSummary)); Raise(nameof(IoSummary)); Raise(nameof(Details)); Raise(nameof(SelectedPath)); Raise(nameof(MetadataItems)); Raise(nameof(SelectedFileError)); Raise(nameof(IdleInfo)); UpdateCommands(); }
+    private void RefreshLanguage() { foreach (var r in Rows) r.RefreshText(); FilesView.Refresh(); Raise(nameof(StatusText)); Raise(nameof(Error)); Raise(nameof(RootHint)); Raise(nameof(ScopeHint)); Raise(nameof(MappingWarningText)); Raise(nameof(SkipFoldersHint)); RefreshProfileNotice(); RefreshPlan(); RefreshStartup(); }
     // ---- Check at Windows sign-in -------------------------------------------------------------
     public RelayCommand UseThisCopyCommand { get; }
     /// <summary>The logon check needs a completed Compare for this site and folder, real settings, and a sign-in that may be kept on disk.</summary>
     public bool CanStartWithWindows => !Demo && !SettingsStore.IsRedirected && HasSelection && openedEntry != null && !PersistenceBlocked && ProfileIndex >= 0 && ProfileIndex < Profiles.Count;
     /// <summary>Turning the option off is always possible; turning it on needs <see cref="CanStartWithWindows"/>.</summary>
-    public bool CanToggleStartWithWindows => !Demo && !SettingsStore.IsRedirected && (settings.StartWithWindows || CanStartWithWindows);
+    public bool CanToggleStartWithWindows => !Busy && !Demo && !SettingsStore.IsRedirected && (settings.StartWithWindows || CanStartWithWindows);
     /// <summary>The shared session of the selected profile (the same one the tray agent uses) has seen a token that is not read-only.</summary>
     private bool PersistenceBlocked
     {
@@ -602,15 +727,15 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public void LoadDemo()
     {
         siteUrl = DemoData.Site; localRoot = DemoData.Root;
-        Profiles.Clear(); Profiles.Add(new("Contoso • demo", "contoso.onmicrosoft.com", "00000000-0000-0000-0000-000000000000")); profileIndex = 0; LoadProfileFields();
-        Libraries.Add(new(DemoData.Library));
-        foreach (var entry in DemoData.Scan().Entries) Rows.Add(new(entry, L, () => (OverwriteMode)ModeIndex, RefreshPlan));
+        Profiles.Clear(); Profiles.Add(new("Contoso • demo", "contoso.onmicrosoft.com", "00000000-0000-0000-0000-000000000000")); profileIndex = 0;
+        Libraries.Add(new(DemoData.Library)); UseSkipRules();
+        foreach (var entry in DemoData.Scan().Entries) Rows.Add(Row(entry));
         ConnectionExpanded = false; SetStatus("DemoMode"); RefreshPlan();
     }
     /// <summary>Shows a scan made by the logon check ("Details" on the card), in Keep-local mode so nothing is replaced by accident.</summary>
     public void LoadAgentScan(CheckOutcome outcome, SharePointReader? agentReader, HistoryEntry? target = null)
     {
-        ResetScope();
+        ResetScope(); Error = ""; ErrorDetail = "";
         if (target != null)
         {
             ProfileIndex = Profiles.ToList().FindIndex(p => p.Id == target.ProfileId);
@@ -618,17 +743,19 @@ public sealed partial class MainViewModel : Observable, IDisposable
             // The agent provides a pinned subset. Its view must never replace the saved group.
             agentScope = true;
         }
-        siteUrl = outcome.Scan.SiteUrl; localRoot = outcome.Scan.LocalRoot; Raise(nameof(SiteUrl)); Raise(nameof(LocalRoot));
+        siteUrl = outcome.Scan.SiteUrl; localRoot = outcome.Scan.LocalRoot; Raise(nameof(SiteUrl)); Raise(nameof(LocalRoot)); Raise(nameof(ConnectionSummary));
         if (agentReader != null) { reader?.Dispose(); reader = agentReader; }
         Libraries.Clear();
         foreach (var library in outcome.Libraries) { var row = new LibraryRow(library); row.PropertyChanged += (_, _) => { scan = null; Rows.Clear(); RefreshPlan(); }; Libraries.Add(row); }
-        scan = outcome.Scan; locallyChanged = outcome.LocallyChangedKeys;
+        scan = outcome.Scan; lastCheckedOnDisk = scan.ScannedAt; locallyChanged = outcome.LocallyChangedKeys;
         installed = new(outcome.Scan.Installed ?? new Dictionary<string, InstalledDigest>(), StringComparer.Ordinal);
         SetMappingWarnings(outcome.MappingWarnings);
-        Rows.Clear(); foreach (var e in scan.Entries) Rows.Add(new(e, L, () => (OverwriteMode)ModeIndex, RefreshPlan));
+        // The same rules as the check, and the box ticked: the list shows what the card counted.
+        LoadSkipFolders(); skipTick = true; RaiseSkip(); UseSkipRules(); ShowCatalogIssues();
+        Rows.Clear(); foreach (var e in scan.Entries) Rows.Add(Row(e));
         connected = true; ConnectionExpanded = false; modeIndex = 0; Raise(nameof(ModeIndex));
         if (!Demo) reportDirectory = Workspace.DataRootFor(scan.SiteUrl, scan.LocalRoot);
-        SetStatus("ScanComplete", Rows.Count, Rows.Count); RefreshPlan(); RefreshStartup();
+        int shown = ActiveRows.Count(); SetStatus("ScanComplete", shown, shown); RefreshPlan(); RefreshStartup();
     }
     public void Dispose() { if (idle != null) idle.Changed -= RefreshIdle; cancellation?.Cancel(); reader?.Dispose(); }
 }

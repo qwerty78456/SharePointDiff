@@ -60,11 +60,12 @@ public static class ReportWriter
             yield return new object?[] { "Path", "InternalName", "DisplayName", "Type", "RawValue", "DisplayValue", "Complete" };
             foreach (var f in files)
             {
+                JsonElement fields = f.Metadata.Fields, displayValues = f.Metadata.DisplayValues; // each read parses
                 foreach (var col in f.Metadata.Columns.EnumerateArray())
                 {
                     string n = col.GetProperty("InternalName").GetString()!;
-                    string raw = MetadataFields.TryGet(f.Metadata.Fields, col, out var v) ? v.GetRawText() : "";
-                    string display = MetadataFields.TryGet(f.Metadata.DisplayValues, col, out var d) ? d.ToString() : "";
+                    string raw = MetadataFields.TryGet(fields, col, out var v) ? v.GetRawText() : "";
+                    string display = MetadataFields.TryGet(displayValues, col, out var d) ? d.ToString() : "";
                     yield return new object?[] { f.RelativePath, n, col.GetProperty("Title").ToString(), col.GetProperty("TypeAsString").ToString(), raw, display, f.Metadata.Complete };
                 }
             }
