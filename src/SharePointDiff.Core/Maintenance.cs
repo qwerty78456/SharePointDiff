@@ -9,12 +9,37 @@ namespace SharePointDiff.Core;
 public sealed class WorkspaceLock : IDisposable
 {
     private readonly FileStream handle;
-    private WorkspaceLock(FileStream handle) => this.handle = handle;
+    private readonly string path;
+    private WorkspaceLock(FileStream handle, string path) { this.handle = handle; this.path = path; }
     public static WorkspaceLock Acquire(Workspace workspace)
     {
-        try { return new(new FileStream(workspace.LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)); }
+        try { return new(new FileStream(workspace.LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None), workspace.LockPath); }
         // ERROR_SHARING_VIOLATION (32) / ERROR_LOCK_VIOLATION (33): another scan or apply owns this mirror.
         catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33) { throw new OperationException("WorkspaceBusy", workspace.LockPath, ex); }
+    }
+    /// <summary>Waits for another operation to finish, but no longer than <paramref name="limit"/>; then WorkspaceBusy as usual.
+    /// For the command line: nobody is there to try again. The window and the tray use <see cref="Acquire"/> and say at once that the mirror is busy.</summary>
+    /// <param name="waiting">Called once, when the mirror turns out to be in use.</param>
+    public static async Task<WorkspaceLock> AcquireAsync(Workspace workspace, TimeSpan limit, Action? waiting, CancellationToken ct)
+    {
+        var watch = Stopwatch.StartNew(); bool told = false;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { return Acquire(workspace); }
+            catch (OperationException ex) when (ex.Code == "WorkspaceBusy" && watch.Elapsed < limit) { }
+            if (!told) { told = true; waiting?.Invoke(); }
+            var left = limit - watch.Elapsed;
+            await Task.Delay(left > TimeSpan.FromMilliseconds(500) ? TimeSpan.FromMilliseconds(500) : left > TimeSpan.Zero ? left : TimeSpan.Zero, ct);
+        }
+    }
+    /// <summary>For one step of a longer operation: takes the lock, or returns null when the caller already holds it for this mirror.</summary>
+    internal static WorkspaceLock? Enter(Workspace workspace, WorkspaceLock? held)
+    {
+        if (held == null) return Acquire(workspace);
+        if (held.handle.SafeFileHandle.IsClosed || !string.Equals(held.path, workspace.LockPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The lock passed in is not held for this mirror.");
+        return null;
     }
     public void Dispose() => handle.Dispose();
 }

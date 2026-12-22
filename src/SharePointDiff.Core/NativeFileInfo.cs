@@ -48,6 +48,19 @@ internal static class NativeFileInfo
         return path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase) ? @"\\" + path[8..] : path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path[4..] : path;
     }
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, StringBuilder path, uint size, uint flags);
+    /// <summary>Bytes the current user may still write in this folder. Asks for the folder itself: DriveInfo knows drive letters only, not \\server\share.</summary>
+    public static long FreeBytes(string folder)
+    {
+        if (!OperatingSystem.IsWindows()) return new DriveInfo(folder).AvailableFreeSpace;
+        string path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
+        // .NET adds the prefix for long paths itself; a direct call must do so where Windows long paths are off (the default).
+        if (path.Length >= 240 && !path.StartsWith(@"\\?\", StringComparison.Ordinal))
+            path = path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
+        if (GetDiskFreeSpaceExW(path, out ulong available, out _, out _)) return (long)Math.Min(available, long.MaxValue);
+        int error = Marshal.GetLastPInvokeError();
+        throw new IOException($"Could not read the free space of {folder}: {Marshal.GetPInvokeErrorMessage(error)}", unchecked((int)0x80070000) | error);
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool GetDiskFreeSpaceExW(string folder, out ulong available, out ulong total, out ulong free);
     public static bool SupportsCache(string path)
     {
         if (!OperatingSystem.IsWindows()) return false;

@@ -22,12 +22,18 @@ internal static class Program
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler stop = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
         Console.CancelKeyPress += stop;
+        var host = ConsoleHost.Current();
+        string copies = OutputCopy.BaseName(DateTime.Now, Environment.ProcessId);
+        using var output = host.OutputIsLost ? new OutputCopy(Console.Out, () => Path.Combine(SettingsStore.LogDirectory, copies + ".out.txt")) : null;
+        using var error = host.ErrorIsLost ? new OutputCopy(Console.Error, () => Path.Combine(SettingsStore.LogDirectory, copies + ".err.txt")) : null;
         try
         {
-            return new CommandLine(Console.In, Console.Out, Console.Error,
-                Console.IsInputRedirected || Console.IsOutputRedirected, ErrorDetails.Save,
+            return new CommandLine(Console.In, output ?? Console.Out, error ?? Console.Error, !host.CanAsk, ErrorDetails.Save,
                 typeof(Program).Assembly.GetName().Version!.ToString(3))
-                .RunAsync(args, cancellation.Token).GetAwaiter().GetResult();
+            {
+                AllowBrowser = host.CanOpenBrowser,
+                ProgressInterval = error == null ? TimeSpan.FromMilliseconds(500) : TimeSpan.FromMinutes(1)
+            }.RunAsync(args, cancellation.Token).GetAwaiter().GetResult();
         }
         finally { Console.CancelKeyPress -= stop; }
     }

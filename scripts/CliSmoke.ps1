@@ -63,6 +63,26 @@ try {
     $noSession = & $exePath libraries --site https://contoso.sharepoint.com/sites/Test --root $mirror --non-interactive --format json | ConvertFrom-Json -AsHashtable
     Assert-Check ($LASTEXITCODE -eq 3 -and $noSession.error.code -eq 'SignInRequired') 'headless execution returns sign-in required with an empty token cache'
     Assert-Check (Test-Path -LiteralPath $noSession.error.log -PathType Leaf) 'sign-in error reports its diagnostic log'
+
+    # Runs whose console nobody sees. "--overwrite ask" shows the decision without any sign-in: refused when nobody can answer,
+    # otherwise the command stops at the missing site (InvalidSite) and logs that error.
+    function Invoke-Unseen([string]$Name, [string]$File, [string[]]$Arguments, [string]$Style) {
+        $folder = Join-Path $run $Name
+        $process = Start-Process -FilePath $File -ArgumentList $Arguments -WindowStyle $Style -PassThru -Environment @{ SPDIFF_SETTINGS_PATH = Join-Path $folder 'preferences.json' }
+        if (-not $process.WaitForExit(60000)) { $process.Kill($true); throw "$Name timed out" }
+        @{ ExitCode = $process.ExitCode; Copies = @(Get-ChildItem -Path (Join-Path $folder 'logs/cli-*.out.txt') -ErrorAction SilentlyContinue); Errors = @(Get-ChildItem -Path (Join-Path $folder 'logs/error-*.txt') -ErrorAction SilentlyContinue) }
+    }
+    $question = @('compare', '--overwrite', 'ask', '--format', 'json')
+    $viaCmd = @('/d', '/s', '/c', ('""' + $exePath + '" ' + ($question -join ' ') + '"'))
+    foreach ($case in @(@{ Name = 'no-console'; File = $exePath; Arguments = $question }, @{ Name = 'hidden-console'; File = 'cmd.exe'; Arguments = $viaCmd })) {
+        $unseen = Invoke-Unseen $case.Name $case.File $case.Arguments 'Hidden'
+        $copy = if ($unseen.Copies.Count -eq 1) { Get-Content -LiteralPath $unseen.Copies[0].FullName -Raw | ConvertFrom-Json -AsHashtable }
+        Assert-Check ($unseen.ExitCode -eq 2 -and $copy.error.reason -like '*interactive terminal*' -and $unseen.Errors.Count -eq 0) "$($case.Name): nobody is asked and the result is kept in the logs folder"
+    }
+    if ([Environment]::UserInteractive) {
+        $seen = Invoke-Unseen 'normal-console' 'cmd.exe' $viaCmd 'Minimized'
+        Assert-Check ($seen.ExitCode -eq 2 -and $seen.Copies.Count -eq 0 -and $seen.Errors.Count -eq 1 -and (Get-Content -LiteralPath $seen.Errors[0].FullName -Raw).Contains('InvalidSite')) 'normal-console: questions are allowed and nothing is copied'
+    } else { Write-Host 'SKIP normal-console: this session has no desktop' }
     Write-Host "Output: $run"
 } finally {
     $env:SPDIFF_SETTINGS_PATH = $previousSettings

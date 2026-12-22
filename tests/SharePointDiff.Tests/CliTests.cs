@@ -172,7 +172,7 @@ public sealed class CliTests
         Assert.Equal(0, connectCalls);
         var workspace = new Workspace(Fixture.Site, mirror.Root);
         using var lease = WorkspaceLock.Acquire(workspace);
-        var locked = await Run(remote, ["apply", ..Connection(mirror)], onConnect: allowBrowser => Assert.False(allowBrowser));
+        var locked = await Run(remote, ["apply", ..Connection(mirror)], onConnect: allowBrowser => Assert.False(allowBrowser), lockWait: TimeSpan.Zero);
         Assert.Equal(5, locked.Code);
         Assert.Equal("WorkspaceBusy", locked.Error);
         Assert.Equal(workspace.LockPath, locked.Json.GetProperty("error").GetProperty("path").GetString());
@@ -237,13 +237,14 @@ public sealed class CliTests
     }
 
     private static async Task<RunResult> Run(FakeRemote remote, string[] args, bool redirected = true, string input = "",
-        string? account = null, Action<bool>? onConnect = null, CancellationToken ct = default)
+        string? account = null, Action<bool>? onConnect = null, CancellationToken ct = default, TimeSpan? lockWait = null)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
         using var stdin = new StringReader(input);
         var cli = new CommandLine(stdin, stdout, stderr, redirected, (_, _, _) => "test.log", "1.3.0")
         {
+            LockWait = lockWait ?? TimeSpan.FromMinutes(2),
             Connect = (_, _, interactive, _) =>
             {
                 onConnect?.Invoke(interactive);

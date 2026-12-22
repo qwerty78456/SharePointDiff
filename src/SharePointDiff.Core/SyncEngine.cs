@@ -8,11 +8,11 @@ public sealed class SyncEngine(IRemoteReader remote)
     // Deterministic fault/race injection at the actual filesystem boundary, never configured by the UI.
     internal Action<string, string>? Checkpoint { get; init; }
     public async Task<ApplyResult> ApplyAsync(ScanResult scan, SyncPlan plan, IProgress<OperationProgress>? progress, CancellationToken ct,
-        string? expectedRootIdentity = null)
+        string? expectedRootIdentity = null, WorkspaceLock? held = null)
     {
         using var measurements = IoMetrics.Begin("Apply");
         var workspace = new Workspace(scan.SiteUrl, scan.LocalRoot);
-        using var gate = WorkspaceLock.Acquire(workspace);
+        using var gate = WorkspaceLock.Enter(workspace, held);
         if (expectedRootIdentity != null && workspace.RootIdentity() != expectedRootIdentity)
             throw new OperationException("PlanWorkspaceChanged", workspace.LocalRoot);
         using var schemaScope = SchemaStorage.Begin(workspace);
@@ -24,8 +24,7 @@ public sealed class SyncEngine(IRemoteReader remote)
         // Conservatively allow staging, new installation, and the immutable local backup.
         long cacheBytes = plan.Items.GroupBy(x => ContentGrouping.Key(x.Entry.Remote!)).Sum(g => g.First().Entry.Remote!.Size);
         long required = checked(cacheBytes + plan.Items.Sum(x => x.Entry.Remote!.Size) + plan.BackupBytes);
-        var drive = new DriveInfo(Path.GetPathRoot(scan.LocalRoot)!);
-        if (drive.AvailableFreeSpace < required) throw new OperationException("DiskFull");
+        if (NativeFileInfo.FreeBytes(workspace.LocalRoot) < required) throw new OperationException("DiskFull");
         await using var manifest = await ManifestSession.OpenAsync(workspace, ct);
         try
         {

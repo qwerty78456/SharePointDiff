@@ -21,8 +21,15 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
     private string? target;
     private string? reportDirectory;
     private IReadOnlyList<TokenPermissionReport> permissions = [];
+    private readonly List<Warning> warnings = [];
+    /// <summary>False when nobody can use a browser on this desktop, although someone may answer questions (an SSH terminal).</summary>
+    public bool AllowBrowser { get; init; } = true;
+    public TimeSpan ProgressInterval { get; init; } = TimeSpan.FromMilliseconds(500);
+    /// <summary>How long a command waits for another operation on the same mirror. The help text names it.</summary>
+    internal TimeSpan LockWait { get; init; } = TimeSpan.FromMinutes(2);
     internal Func<ConnectionProfile, string, bool, CancellationToken, Task<CliSession>> Connect { get; init; } = ConnectAsync;
     private sealed record Result(int ExitCode, object? Data = null, string? Message = null);
+    private sealed record Warning(string Code, string? Path, string Message);
     private sealed record Failure(string Code, string Stage, string? Path, string Reason, string? Log, string? LogError);
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
@@ -71,7 +78,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
             output.WriteLine(JsonSerializer.Serialize(new
             {
                 schemaVersion = 1, command = name, result.ExitCode, result.Data, result.Message, reportDirectory,
-                error = failure, permissions
+                error = failure, permissions, warnings
             }, OutputOptions));
         }
         else if (result.Message != null) Line(output, result.Message);
@@ -118,7 +125,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
 
     private async Task<Result> SiteCommandAsync(Arguments args, CancellationToken ct)
     {
-        bool nonInteractive = redirected || args.Has("--non-interactive");
+        bool nonInteractive = redirected || args.Has("--non-interactive"), browser = !nonInteractive && AllowBrowser;
         if (nonInteractive && args.Mode == ReplaceMode.Ask) throw Arguments.Invalid("--overwrite ask needs an interactive terminal.");
         stage = "Read configuration";
         var fromPlan = args.Get("--plan");
@@ -159,9 +166,9 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
 
         stage = "Sign in";
         target = site;
-        if (!nonInteractive)
+        if (browser)
             Line(diagnostics, "Signing in to Microsoft. If a browser opens, complete sign-in there.");
-        using var session = await Connect(profile, site, !nonInteractive, ct);
+        using var session = await Connect(profile, site, browser, ct);
         permissions = session.Permissions;
         WarnPermissions();
         if (saved != null && session.AccountIdentity != saved.AccountIdentity)
@@ -171,11 +178,15 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
 
         stage = "List libraries";
         var service = new DiffService(session.Reader);
-        var connection = await service.ConnectWithWarningsAsync(site, root, ct);
+        // One lock from here to the end: no other operation can take the mirror between Compare and Apply.
+        using var mirror = await WorkspaceLock.AcquireAsync(new Workspace(site, root), LockWait,
+            () => Line(diagnostics, $"This mirror is in use by another operation. Waiting up to {LockWait.TotalMinutes:0.#} minutes."), ct);
+        var connection = await service.ConnectWithWarningsAsync(site, root, ct, mirror);
         var listed = connection.Libraries;
         foreach (var warning in connection.Warnings)
             Line(diagnostics, $"Library {warning.Title} ({warning.LibraryId}) previously used {string.Join(", ", warning.PreviousFolders)}. Current folder: {warning.CurrentFolder}. Check library-mappings.json before applying changes.");
         HistoryEntry? historyEntry = null;
+        OperationException? unknownScope = null;
         if (saved == null && profile.Id != Guid.Empty)
         {
             try
@@ -186,17 +197,26 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
                     historyEntry = history.Visit(site, root, profile.Id, names);
                 }, ct);
             }
-            catch (OperationException ex) when ((args.Command == "libraries" || args.Has("--library")) &&
-                ex.Code is "SettingsRead" or "SettingsWrite" or "SettingsBusy")
-            { Line(diagnostics, $"History unavailable: {ex.ItemPath} ({ex.GetBaseException().Message})"); }
+            catch (OperationException ex) when (IsHistoryProblem(ex))
+            {
+                // A file that is only busy or read-only can still be read. A damaged one says nothing about the saved libraries.
+                try { historyEntry = CatalogStore.History().Entries.Find(e => e.Matches(site, root, profile.Id)); }
+                catch (OperationException read) when (IsHistoryProblem(read)) { unknownScope = read; }
+                WarnHistory(ex, "This connection was not recorded." + (unknownScope == null || args.Has("--library") || args.Command == "libraries" ? "" :
+                    " The library selection saved with it is unknown: without --library, every library is in scope."));
+            }
         }
         if (args.Command == "libraries")
         {
             if (!args.Json) PrintLibraries(listed);
             return new(0, new { site, root, libraries = listed, mappingWarnings = connection.Warnings });
         }
+        // The saved libraries are unknown, and the selection of the window is another one: it may be wider or narrower.
+        // An apply must not install more than was chosen, so it stops. A Compare reads every library, so that "all match" is never said of fewer.
+        if (unknownScope != null && !args.Has("--library") && requestedFiles == null && (args.Command == "apply" || savePath != null))
+            throw new CliInputException("SettingsRead", "The saved library selection cannot be read. Pass --library with a current library ID.", unknownScope.ItemPath, unknownScope);
         var issues = new List<OperationIssue>();
-        var libraries = ChooseLibraries(listed, site, root, args, saved, issues, historyEntry);
+        var libraries = unknownScope != null && !args.Has("--library") && listed.Count > 0 ? listed.ToArray() : ChooseLibraries(listed, site, root, args, saved, issues, historyEntry);
         if (!args.Json) PrintLibraries(libraries);
         if (libraries.Length == 0 && saved != null)
         {
@@ -208,16 +228,20 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
 
         stage = "Compare";
         target = root;
-        var progress = new TerminalProgress(diagnostics);
+        var progress = new TerminalProgress(diagnostics, ProgressInterval);
         var scan = requestedFiles != null && !args.Has("--full-remote")
-            ? await service.CompareFilesAsync(site, root, libraries, requestedFiles.Values, ct)
+            ? await service.CompareFilesAsync(site, root, libraries, requestedFiles.Values, ct, held: mirror)
             : await service.ScanAsync(site, root, libraries, progress, ct,
-                options: new(args.Has("--rehash-all"), args.Has("--full-remote")));
+                options: new(args.Has("--rehash-all"), args.Has("--full-remote")), held: mirror);
         reportDirectory = scan.ReportDirectory;
         issues.AddRange(scan.Issues);
         if (historyEntry != null && requestedFiles == null && issues.Count == 0 && args.Command == "compare")
-            await CatalogStore.EditAsync<ConnectionHistory>(CatalogStore.HistoryPath, history =>
-                history.SaveGroup(historyEntry.Id, libraries.Select(l => LibrarySelectionStore.Id(l.Id)).ToArray()), ct);
+            try
+            {
+                await CatalogStore.EditAsync<ConnectionHistory>(CatalogStore.HistoryPath, history =>
+                    history.SaveGroup(historyEntry.Id, libraries.Select(l => LibrarySelectionStore.Id(l.Id)).ToArray()), ct);
+            }
+            catch (OperationException ex) when (IsHistoryProblem(ex)) { WarnHistory(ex, "The library selection was not saved."); }
         var entries = saved == null ? FilterEntries(scan.Entries, requestedFiles) : scan.Entries;
         var skipped = new List<OperationIssue>();
         SyncPlan plan;
@@ -282,7 +306,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         }
 
         stage = "Apply";
-        var applied = plan.Items.Count == 0 ? null : await new SyncEngine(session.Reader).ApplyAsync(scan, plan, progress, ct, rootIdentity);
+        var applied = plan.Items.Count == 0 ? null : await new SyncEngine(session.Reader).ApplyAsync(scan, plan, progress, ct, rootIdentity, mirror);
         if (applied != null)
         {
             reportDirectory = applied.RunDirectory;
@@ -310,6 +334,15 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
             r.NewSha256, r.SharePointHash, r.BytesDownloaded, r.Error, r.Attempts, r.Stalls, r.Diagnostic }).ToArray();
         return new(status, new { scan = projection, skipped, transfers, stopReason = applied?.StopReason, statistics = applied?.Statistics },
             applied == null ? "No files applied." : $"Downloaded content: {applied.Results.Sum(r => r.BytesDownloaded)} bytes");
+    }
+
+    private static bool IsHistoryProblem(OperationException ex) => ex.Code is "SettingsRead" or "SettingsWrite" or "SettingsBusy";
+    /// <summary>History is a convenience: a command that knows its connection goes on without it.</summary>
+    private void WarnHistory(OperationException ex, string consequence)
+    {
+        string message = $"{Explain(ex.Code)} {consequence}";
+        warnings.Add(new(ex.Code, ex.ItemPath, message));
+        Line(diagnostics, $"Warning: {message} [{ex.Code}]\nPath or resource: {ex.ItemPath} ({ex.GetBaseException().Message})");
     }
 
     private static string DescribeDiagnostic(TransferDiagnostic? diagnostic)
@@ -630,14 +663,14 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         writer.WriteLine(printable.ToString());
     }
 
-    private sealed class TerminalProgress(TextWriter writer) : IProgress<OperationProgress>
+    private sealed class TerminalProgress(TextWriter writer, TimeSpan interval) : IProgress<OperationProgress>
     {
         private long last;
         public void Report(OperationProgress value)
         {
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
             long previous = Interlocked.Read(ref last);
-            if (previous != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(previous, now) < TimeSpan.FromMilliseconds(500)) return;
+            if (previous != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(previous, now) < interval) return;
             if (Interlocked.CompareExchange(ref last, now, previous) != previous) return;
             string count = value.Total > 0 ? $" {value.Completed}/{value.Total}" : "";
             Line(writer, $"{value.Code}{count}" + (value.Path == null ? "" : $" - {value.Path}"));
@@ -650,7 +683,8 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         const string selection = "Scope: [--library ID]... [--file PATH]... [--files-from UTF8_FILE]\n" +
             "       [--overwrite keep|ask|selected|all] [--rehash-all] [--full-remote]";
         const string automation = "Use --format json for one machine-readable result.\n" +
-            "Use --non-interactive to disable browser sign-in and prompts.";
+            "Use --non-interactive to disable browser sign-in and prompts. Scheduled tasks should always pass it.\n" +
+            "If another operation is using the mirror, the command waits up to 2 minutes for it.";
         return args.Command switch
         {
             "compare" => $"Usage: {Executable} compare [--save-plan FILE] [--exit-code]\n{connection}\n{selection}\n{automation}",

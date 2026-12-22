@@ -46,7 +46,7 @@ public sealed class CliContractTests : IDisposable
         remote.Add(Fixture.Remote(edit.RelativePath, [8]), [8]);
         var applied = await Run(remote, ["apply", "--overwrite", "all", .. Connection(mirror)]);
         Assert.Equal(0, applied.Code);
-        Assert.Equal(["command", "data", "error", "exitCode", "message", "permissions", "reportDirectory", "schemaVersion"],
+        Assert.Equal(["command", "data", "error", "exitCode", "message", "permissions", "reportDirectory", "schemaVersion", "warnings"],
             Names(applied.Json));
         Assert.Equal(Names(applied.Json), Names(JsonDocument.Parse(applied.Text).RootElement));
         Assert.Equal(["scan", "skipped", "statistics", "stopReason", "transfers"], Names(applied.Data));

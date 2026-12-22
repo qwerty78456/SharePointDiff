@@ -9,12 +9,13 @@ public sealed partial class DiffService(IRemoteReader remote)
     public static string NormalizeSite(string site) => SafePaths.SiteUri(site).ToString().TrimEnd('/');
     /// <param name="report">False skips the runs/&lt;ts&gt;/scan report (used by the logon check); the snapshot and manifest matches are still written.</param>
     public async Task<ScanResult> ScanAsync(string site, string root, IReadOnlyList<LibraryInfo> libraries,
-        IProgress<OperationProgress>? progress, CancellationToken ct, bool report = true, ScanOptions? options = null)
+        IProgress<OperationProgress>? progress, CancellationToken ct, bool report = true, ScanOptions? options = null,
+        WorkspaceLock? held = null)
     {
         site = NormalizeSite(site); root = Path.GetFullPath(root);
         using var measurements = IoMetrics.Begin("Scan");
         var workspace = new Workspace(site, root);
-        using var gate = WorkspaceLock.Acquire(workspace);
+        using var gate = WorkspaceLock.Enter(workspace, held);
         using var schemaScope = SchemaStorage.Begin(workspace);
         options ??= new();
         var inventory = await remote.GetInventoryAsync(site, libraries, progress, ct, new(workspace.DataRoot, options.ReadAllRemote));
@@ -137,13 +138,13 @@ public sealed partial class DiffService(IRemoteReader remote)
         local.Hashes.QuickXorHash == file.QuickXorHash ? DiffStatus.Match : DiffStatus.DifferentHash;
 
     public async Task<ScanResult> CompareFilesAsync(string site, string root, IReadOnlyList<LibraryInfo> libraries,
-        IEnumerable<string> paths, CancellationToken ct, bool report = true)
+        IEnumerable<string> paths, CancellationToken ct, bool report = true, WorkspaceLock? held = null)
     {
         site = NormalizeSite(site);
         root = Path.GetFullPath(root);
         using var metrics = IoMetrics.Begin("CompareFiles");
         var workspace = new Workspace(site, root);
-        using var gate = WorkspaceLock.Acquire(workspace);
+        using var gate = WorkspaceLock.Enter(workspace, held);
         using var schemaScope = SchemaStorage.Begin(workspace);
         var indexedLibraries = libraries.ToDictionary(x => SafePaths.Key(x.LocalFolder));
         var entries = new List<DiffEntry>();
@@ -199,12 +200,12 @@ public sealed partial class DiffService(IRemoteReader remote)
     public async Task<IReadOnlyList<LibraryInfo>> ConnectAsync(string site, string root, CancellationToken ct) =>
         (await ConnectWithWarningsAsync(site, root, ct)).Libraries;
 
-    public async Task<LibraryConnection> ConnectWithWarningsAsync(string site, string root, CancellationToken ct)
+    public async Task<LibraryConnection> ConnectWithWarningsAsync(string site, string root, CancellationToken ct, WorkspaceLock? held = null)
     {
         if (string.IsNullOrWhiteSpace(root)) throw new OperationException("InvalidRoot");
         site = NormalizeSite(site);
         var workspace = new Workspace(site, Path.GetFullPath(root));
-        using var gate = WorkspaceLock.Acquire(workspace);
+        using var gate = WorkspaceLock.Enter(workspace, held);
         var mappings = new LibraryMappingStore(workspace);
         var list = await remote.GetLibrariesAsync(site, mappings.Mappings, ct);
         ct.ThrowIfCancellationRequested();
