@@ -135,7 +135,8 @@ public sealed class Workspace
     private static (string LocalRoot, string DataRoot) Locate(string siteUrl, string localRoot)
     {
         string full = Path.GetFullPath(localRoot);
-        if (new DirectoryInfo(full).Parent == null) throw new OperationException("InvalidRoot");
+        // Not valid Unicode: JSON would store another path, and reports could not name it.
+        if (SafePaths.TryKey(full) == null || new DirectoryInfo(full).Parent == null) throw new OperationException("InvalidRoot");
         string root = full.TrimEnd(Path.DirectorySeparatorChar);
         var parent = Directory.GetParent(root) ?? throw new OperationException("InvalidRoot");
         return (root, Path.Combine(parent.FullName, Path.GetFileName(root) + "_SPDiff", JsonFiles.StableId(siteUrl.ToLowerInvariant())));

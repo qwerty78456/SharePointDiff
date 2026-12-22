@@ -254,7 +254,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public SyncPlan CurrentPlan { get { var rows = ActiveRows.ToList(); return DiffService.Plan(rows.Select(x => x.Entry), rows.Where(x => x.Selected).Select(x => SafePaths.Key(x.Path)).ToHashSet(), (OverwriteMode)ModeIndex); } }
     private SyncPlan? shownPlan; // computed once per RefreshPlan for the two texts below; null while the list is empty
     /// <summary>What the main button will do now; empty before the first Compare.</summary>
-    public string Estimate => shownPlan is not { } p ? "" : p.Items.Count == 0 ? L["EstimateNothing"] : L.Format("Estimate", p.Missing, p.Replacements, FileRow.FormatBytes(p.NetworkBytes, L.Culture));
+    public string Estimate => shownPlan is not { } p ? "" : p.Items.Count == 0 ? L["EstimateNothing"] :
+        p.Reused == 0 ? L.Format("Estimate", p.Missing, p.Replacements, FileRow.FormatBytes(p.NetworkBytes, L.Culture)) :
+        // "About 0 B" says nothing to a user whose files only moved on SharePoint: name the copies that are already here.
+        p.Reused == p.Items.Count ? L.Format("EstimateLocal", p.Missing, p.Replacements) :
+        L.Format("EstimateReuse", p.Missing, p.Replacements, FileRow.FormatBytes(p.NetworkBytes, L.Culture), p.Reused);
     public string? EstimateDetail => shownPlan is not { Items.Count: > 0 } p ? null : L.Format("EstimateDetail", p.Reused, FileRow.FormatBytes(p.BackupBytes, L.Culture));
     public AsyncCommand ConnectCommand { get; }
     public AsyncCommand ForgetSignInCommand { get; }
@@ -629,6 +633,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         catch (Exception logError) when (logError is IOException or UnauthorizedAccessException) { return l["LogWriteFailed"] + ": " + logError.Message; }
     }
     private void SetStatus(string code, int done = 0, int count = 0) { statusCode = code; completed = done; total = count; Raise(nameof(StatusText)); Raise(nameof(ProgressPercent)); Raise(nameof(Indeterminate)); }
+    internal void RefreshPlanForSmoke() => RefreshPlan();
     private void RefreshPlan() { if (bulkSelecting) return; skippedCount = CountSkipped(skip); shownPlan = Rows.Count == 0 ? null : CurrentPlan; Raise(nameof(SkipFoldersLabel)); Raise(nameof(Estimate)); Raise(nameof(EstimateDetail)); Raise(nameof(SummaryStats)); Raise(nameof(LastCheckedText)); Raise(nameof(HashSummary)); Raise(nameof(RemoteReadSummary)); Raise(nameof(IoSummary)); Raise(nameof(Details)); Raise(nameof(SelectedPath)); Raise(nameof(MetadataItems)); Raise(nameof(SelectedFileError)); Raise(nameof(IdleInfo)); UpdateCommands(); }
     private void RefreshLanguage() { foreach (var r in Rows) r.RefreshText(); FilesView.Refresh(); Raise(nameof(StatusText)); Raise(nameof(Error)); Raise(nameof(RootHint)); Raise(nameof(ScopeHint)); Raise(nameof(MappingWarningText)); Raise(nameof(SkipFoldersHint)); RefreshProfileNotice(); RefreshPlan(); RefreshStartup(); }
     // ---- Check at Windows sign-in -------------------------------------------------------------

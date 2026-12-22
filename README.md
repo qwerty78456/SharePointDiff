@@ -216,6 +216,8 @@ Mirror_SPDiff/<site-hash>/
 
 Mở nhanh các báo cáo: **⚙ Cài đặt → Nâng cao → Mở thư mục báo cáo**. Các tệp trong `runs/` xuất hiện tuỳ loại tác vụ: quét tạo bộ `scan`, cập nhật tạo bộ `plan/results/backups`. Tệp `Mirror_SPDiff/mirror.lock` ngăn hai lượt quét/đồng bộ chạy cùng lúc trên một thư mục (lỗi `WorkspaceBusy`).
 
+**Báo cáo So sánh cũ được tự xoá.** Bộ `scan.json`, `diff.csv`, `metadata.csv` của một thư viện lớn có thể chiếm hàng trăm MB, có khi hơn 1 GB. Ở mỗi lượt **So sánh**, **Tải về máy** hay **Đồng bộ**, ứng dụng giữ **3 báo cáo So sánh đầy đủ mới nhất** và xoá các báo cáo cũ hơn. Lượt tải về, bản sao lưu và thư mục có tệp lạ không bị đụng tới. Muốn giữ lâu một báo cáo, chép nó ra ngoài thư mục `_SPDiff`. Báo cáo đang mở trong chương trình khác được giữ nguyên và xoá ở lần sau.
+
 **Kiểm tra ánh xạ thư mục sau khi nâng cấp lên 1.4.1.** Mỗi ID thư viện giữ thư mục đã lưu, kể cả khi thư viện tạm vắng hoặc đổi tên. Nếu hai ID cùng yêu cầu một thư mục, kết nối dừng với lỗi `LibraryFolderCollision` và nêu hai ID. Cảnh báo thư mục cũ xuất hiện khi có dấu vết cùng site và cùng ID trong manifest, trạng thái delta hoặc báo cáo quét gần đây. Cảnh báo vẫn cho phép So sánh và Đồng bộ. Xem chi tiết trên giao diện, trong `library-mapping-warnings.json` hoặc trường `mappingWarnings` của kết quả CLI JSON.
 
 1. Nếu có cảnh báo hoặc xung đột, xác nhận ID thư viện trên SharePoint và kiểm tra nội dung trong các thư mục được nêu. Đóng ứng dụng và tác vụ khay, rồi sao lưu `library-mappings.json` trước khi sửa.
@@ -264,7 +266,7 @@ Nếu giữ một bản local khác biệt, metadata SharePoint mới chỉ là 
 | DownloadSizeMismatch | Dung lượng bản tải lệch so với thông tin SharePoint. Giữ tệp đang có và xem số byte trong báo cáo |
 | HashMismatch | Không dùng bản tải sai; bản sai được giữ tách biệt khỏi cache hợp lệ |
 | FileIoError | Đóng tài liệu đang mở; kiểm tra quyền ghi và dung lượng |
-| PathCollision / InvalidPath | Kiểm tra tên Unicode, tệp/thư mục trùng tên và tên không hợp lệ trên Windows; công cụ không tự đổi tên |
+| PathCollision / InvalidPath | Kiểm tra tên Unicode, tệp/thư mục trùng tên và tên không hợp lệ trên Windows; công cụ không tự đổi tên. Ký tự hỏng trong tên tệp trên máy hiện dạng `[U+D800]`: tệp hoặc thư mục đó không được đọc, các tệp khác vẫn được so sánh. Đổi tên rồi so sánh lại |
 | SignInRequired | Phiên đăng nhập đã lưu không còn hoặc hết hạn; bấm **Đăng nhập & kết nối**, hoặc **Đăng nhập** trên thẻ thông báo |
 | WriteScopedApp | Client ID không chỉ có quyền đọc; dùng app chỉ đọc riêng (mục 2) |
 | WorkspaceBusy | Một lượt quét/đồng bộ khác đang dùng thư mục; chờ rồi thử lại |
@@ -458,7 +460,7 @@ Permission warnings list the actual granted scopes for Graph and SharePoint, the
 
 QuickXorHash plus size is used for SharePoint comparison; SHA-256 verifies backups and installed bytes. QuickXorHash is non-cryptographic. Equal size alone does not prove equal content. The tool does not open documents or explain textual changes.
 
-Missing files are selected by default. Uncheck large files before applying. Matching bytes from local files, earlier backups or the cache are reused without moving the source (hover over the estimate next to **Download** to see how many, and the backup size). The filter affects **Select visible**, but **Replace all differences** covers the entire scanned library scope, including rows hidden by filters but not files in skipped folders. Click a column header to sort: the size columns sort by bytes and Status by what needs attention first. Click a row to open the **File details** pane and its close button to give the space back to the list; ticking a file does not open the pane.
+Missing files are selected by default. Uncheck large files before applying. Matching bytes from local files, earlier backups or the cache are reused without moving the source (the line next to **Download** says so; hover over it to see how many, and the backup size). The filter affects **Select visible**, but **Replace all differences** covers the entire scanned library scope, including rows hidden by filters but not files in skipped folders. Click a column header to sort: the size columns sort by bytes and Status by what needs attention first. Click a row to open the **File details** pane and its close button to give the space back to the list; ticking a file does not open the pane.
 
 - **Keep local:** add selected missing files only.
 - **Select files:** add selected missing files and replace selected known differences. Use **Compare this file again** on an error row to refresh it before reviewing the next apply.
@@ -471,6 +473,8 @@ The mode returns to **Keep local** after every Compare and Download, so choose i
 ### Backups, metadata and reports
 
 For `D:\Mirror`, application data is placed in the sibling `D:\Mirror_SPDiff\<site-hash>`; `D:\Mirror_SPDiff\mirror.lock` keeps two scans/syncs off the same folder (`WorkspaceBusy`). Each run has JSON/CSV reports. Every replacement requires a verified backup under `runs/<run>/backups/<original-path>`, described by `runs/<run>/backup-meta/<id>.json`.
+
+**Old Compare reports are deleted automatically.** The `scan.json`, `diff.csv` and `metadata.csv` of a large library can take hundreds of MB, sometimes more than 1 GB. At each **Compare**, **Download** or **Sync** the app keeps the **3 newest full Compare reports** and deletes older ones. Download runs, backups and folders with any other file in them are never touched. To keep a report for longer, copy it out of the `_SPDiff` folder. A report that is open in another program is left whole and deleted next time.
 
 **Library folders in 1.4.1.** Each library ID keeps its saved folder while it is unavailable or after its title changes. If two IDs claim a folder, connecting stops with `LibraryFolderCollision` and names both IDs. `LibraryMappingsInvalid` means the existing mapping file needs examination. If the app finds evidence of a different previous folder, it shows a warning and still allows Compare and Sync. The warning is also recorded in `library-mapping-warnings.json` and reported in CLI JSON as `mappingWarnings`.
 
@@ -538,7 +542,7 @@ Most expected operational errors are reported per file. Free space is checked be
 | HashMismatch | The bytes do not match the expected hash. Check the stage and paths in the error details before trying again |
 | FileIoError | Close the open document; check write access and free space |
 | DiskFull | Not enough room for the staged copy, the installation and the backups. Nothing was replaced; free space or select fewer files |
-| PathCollision / InvalidPath | Check Unicode names, a file and folder with the same name, and names Windows does not allow; nothing is renamed automatically |
+| PathCollision / InvalidPath | Check Unicode names, a file and folder with the same name, and names Windows does not allow; nothing is renamed automatically. A damaged character in a local name is shown as `[U+D800]`: that file or folder is not read, and all others are still compared. Rename it, then compare again |
 | WorkspaceBusy | Another scan or sync is using the folder; wait and try again |
 | RequestTimeout / ServiceUnavailable | Slow network or busy SharePoint; try again later |
 | RetryLater | SharePoint asked for a longer wait than the app allows (15 minutes in the main window); try again after the time in the error details |

@@ -1,5 +1,27 @@
 # Verification / Báo cáo kiểm chứng
 
+## 1.6.1 — Báo cáo So sánh cũ và tên tệp có ký tự hỏng / Old Compare reports and damaged file names
+
+| Lượt chạy / Run | Kết quả / Result |
+|---|---|
+| Build Release | 0 lỗi, 0 cảnh báo / 0 errors, 0 warnings |
+| Kiểm thử tự động / Automated tests | 742 đạt, 0 lỗi, 0 bỏ qua / 742 passed, 0 failed, 0 skipped |
+| `Smoke.ps1` trên bản publish một tệp / on the single-file publish | 6/6 mục đạt / 6 of 6 checks passed |
+| `CliSmoke.ps1` trên bản publish một tệp / on the single-file publish | 14/14 mục đạt / 14 of 14 checks passed |
+| `HistorySmoke.ps1` trên bản publish một tệp / on the single-file publish | 9/9 mục đạt / 9 of 9 checks passed |
+
+- **Xoá báo cáo cũ.** Các ca mới kiểm tra: giữ 3 báo cáo đầy đủ mới nhất; lượt **So sánh lại tệp này** và báo cáo viết dở không đẩy báo cáo đầy đủ ra ngoài; thư mục của lượt tải về, thư mục có tệp lạ, thư mục con hoặc liên kết không bị đụng tới; báo cáo đang mở được giữ nguyên cả bộ; báo cáo hiện tại luôn được giữ, kể cả khi đồng hồ máy từng sai; lượt tải về dọn trước khi kiểm tra dung lượng trống; lượt chỉ kiểm tra vài tệp và lượt kiểm tra khi đăng nhập Windows không xoá gì.
+- **Tên tệp có ký tự hỏng.** Các ca mới dùng tệp và thư mục thật trên NTFS với tên chứa nửa cặp surrogate: So sánh, kiểm tra khi đăng nhập Windows, tải tệp vào cùng thư mục và **So sánh lại tệp này** đều hoàn tất; tệp đó được báo là `InvalidPath` và còn nguyên. Thư mục đồng bộ có tên như vậy bị từ chối.
+- **Smoke demo.** Kiểm tra thêm: dòng ước tính khi mọi tệp hoặc một phần tệp có sẵn trên máy, hàng không bị lệch khi ô đầu hàng của WPF hiện nhầm, thẻ ở khay nêu tên tệp cần đổi.
+- **Chưa kiểm thử.** Site SharePoint thật và thư mục `_SPDiff` thật. Các mục chưa kiểm thử của 1.6.0 vẫn còn nguyên.
+
+- **Deleting old reports.** The new cases check that the 3 newest full reports stay; that **Compare this file again** and unfinished reports do not push out a full one; that folders of download runs and folders with any other file, a subfolder or a link are not touched; that a report in use keeps all its files; that the current report always stays, even if the clock was once wrong; that a download run cleans up before it checks the free space; and that a check of a few files or at Windows sign-in deletes nothing.
+- **File names with a damaged character.** The new cases use real NTFS files and folders whose names contain half a surrogate pair: Compare, the check at Windows sign-in, a download into the same folder and **Compare this file again** all finish; the file is reported as `InvalidPath` and stays as it was. A sync folder with such a name is refused.
+- **Demo smoke.** It now also checks the estimate when all or some of the files are already on this computer, that rows stay in line when WPF wrongly shows a row header, and that the tray card names the file to rename.
+- **Not tested.** A live SharePoint site and a real `_SPDiff` folder. What was not tested for 1.6.0 is still open.
+
+[Ghi chú phát hành / Release notes](releases/v1.6.1.md)
+
 ## 1.6.0 — Giao diện, bỏ qua thư mục, tài liệu và bộ nhớ / Interface, folder rules, documentation and memory
 
 | Lượt chạy / Run | Kết quả / Result |

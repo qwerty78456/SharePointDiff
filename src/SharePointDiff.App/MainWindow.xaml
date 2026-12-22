@@ -172,10 +172,11 @@
   </Grid>
   <Grid Grid.Row="4">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="470" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <!-- RowHeaderWidth: the row header is hidden, but WPF now and then leaves one visible; it then moved its row by 10 px and brought up a horizontal scroll bar. -->
    <DataGrid x:Name="FilesGrid" ItemsSource="{Binding FilesView}" SelectedItem="{Binding SelectedRow}" AutoGenerateColumns="False"
     CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="True" SelectionMode="Single"
     EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-    ScrollViewer.CanContentScroll="True" RowHeight="40" HeadersVisibility="Column" ColumnHeaderStyle="{StaticResource HeaderStyle}" CellStyle="{StaticResource FileCell}"
+    ScrollViewer.CanContentScroll="True" RowHeight="40" HeadersVisibility="Column" RowHeaderWidth="0" ColumnHeaderStyle="{StaticResource HeaderStyle}" CellStyle="{StaticResource FileCell}"
     BorderBrush="#E2E8F0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF1F5" Background="White" Foreground="#172C43">
     <DataGrid.RowStyle><Style TargetType="DataGridRow"><Setter Property="Background" Value="White" /><Setter Property="Foreground" Value="#172C43" /><Setter Property="ToolTip" Value="{Binding Path}" /></Style></DataGrid.RowStyle>
     <DataGrid.Columns>

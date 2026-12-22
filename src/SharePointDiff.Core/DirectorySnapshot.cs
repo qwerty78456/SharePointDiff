@@ -25,10 +25,16 @@ internal sealed class DirectorySnapshot
                 {
                     ct.ThrowIfCancellationRequested();
                     IoMetrics.Add("Directory.Entries");
-                    string rel = Path.GetRelativePath(root, node.Path).Replace('\\', '/'), key = SafePaths.Key(rel);
+                    string rel = Path.GetRelativePath(root, node.Path).Replace('\\', '/');
+                    bool folder = (node.Attributes & FileAttributes.Directory) != 0;
+                    if (SafePaths.TryKey(rel) is not { } key)
+                    {
+                        // Not valid Unicode, so no SharePoint item can have this name. Reported, not read, and a folder is not entered.
+                        if (!(top && folder)) Issues.Add(new("InvalidPath", SafePaths.Printable(rel)));
+                        continue;
+                    }
                     if (!nodes.TryGetValue(key, out var hits)) nodes[key] = hits = [];
                     hits.Add(node);
-                    bool folder = (node.Attributes & FileAttributes.Directory) != 0;
                     if (top && folder && !selected.Contains(key)) continue;
                     if ((node.Attributes & FileAttributes.ReparsePoint) != 0) { Issues.Add(new("LinkBlocked", rel)); continue; }
                     if (folder) Walk(node.Path, false);

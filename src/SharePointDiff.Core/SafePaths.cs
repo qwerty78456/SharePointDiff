@@ -5,6 +5,27 @@ namespace SharePointDiff.Core;
 public static class SafePaths
 {
     public static string Key(string path) => path.Replace('\\', '/').Normalize(NormalizationForm.FormC).ToUpperInvariant();
+    /// <summary>Null for a name that is not valid Unicode (NTFS allows half a surrogate pair): it has no key, so it can never be a SharePoint file.</summary>
+    internal static string? TryKey(string path)
+    {
+        try { return Key(path); }
+        catch (ArgumentException) { return null; } // thrown by Normalize only
+    }
+    /// <summary>For reports only: what is not valid Unicode is shown as [U+D800], so the result always has a key. It does not name a file on disk.</summary>
+    internal static string Printable(string path)
+    {
+        var text = new StringBuilder(path.Length + 8);
+        for (int i = 0; i < path.Length; i++)
+        {
+            char c = path[i];
+            if (char.IsHighSurrogate(c) && i + 1 < path.Length && char.IsLowSurrogate(path[i + 1])) text.Append(c).Append(path[++i]);
+            else if (char.IsSurrogate(c) || c >= '\uFFFE') text.Append(Escaped(c));
+            else text.Append(c);
+        }
+        string shown = text.ToString();
+        return TryKey(shown) != null ? shown : string.Concat(shown.Select(c => c < 127 ? c.ToString() : Escaped(c)));
+        static string Escaped(char c) => $"[U+{(int)c:X4}]";
+    }
     public static Uri SiteUri(string value)
     {
         if (!Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
@@ -41,10 +62,10 @@ public static class SafePaths
         var parts = Parts(relative);
         for (int i = 0; i < parts.Length; i++)
         {
-            string part = parts[i];
+            string part = parts[i], key = Key(part);
             if (Directory.Exists(current))
             {
-                var hits = Directory.EnumerateFileSystemEntries(current).Where(p => Key(Path.GetFileName(p)) == Key(part)).Take(2).ToArray();
+                var hits = Directory.EnumerateFileSystemEntries(current).Where(p => TryKey(Path.GetFileName(p)) == key).Take(2).ToArray();
                 if (hits.Length > 1) throw new OperationException("PathCollision", relative);
                 if (hits.Length == 1) part = Path.GetFileName(hits[0]);
             }

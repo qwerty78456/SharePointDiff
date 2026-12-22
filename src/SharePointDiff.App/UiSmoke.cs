@@ -69,6 +69,19 @@ internal static class UiSmoke
             vm.FilesView.SortDescriptions.Clear(); foreach (var column in grid.Columns) column.SortDirection = null;
             var first = vm.Rows.First(x => x.CanSelect); first.Selected = true;
             await Idle(window);
+            // WPF now and then leaves the hidden row header of one row visible. It must not move that row or bring up a horizontal scroll bar.
+            var headed = Descendants<DataGridRow>(grid).First(r => r.IsVisible); var rowHeader = Descendants<DataGridRowHeader>(headed).First(); var visibility = rowHeader.ReadLocalValue(UIElement.VisibilityProperty);
+            rowHeader.Visibility = Visibility.Visible; await Idle(window);
+            double shift = Box(Descendants<DataGridCell>(headed).First(), headed).Left;
+            if (shift > 0.5 || Descendants<ScrollViewer>(grid).First().ComputedHorizontalScrollBarVisibility == Visibility.Visible) throw new InvalidOperationException($"A visible row header moves its row by {shift}");
+            rowHeader.ClearValue(UIElement.VisibilityProperty); checks["RowsStayAligned"] = true;
+            // Files whose bytes are already on this computer: say so instead of "about 0 B".
+            var chosen = vm.Rows.Where(r => r.Selected).ToArray(); var known = vm.Rows.Where(r => r.Entry is { Status: DiffStatus.MissingLocal, ReusePath: null }).Take(2).ToArray();
+            foreach (var row in chosen) row.Selected = false; known[0].Selected = true; known[0].Entry.ReusePath = "D:\\copy"; vm.RefreshPlanForSmoke(); await Idle(window);
+            if (vm.Estimate != vm.L.Format("EstimateLocal", 1, 0)) throw new InvalidOperationException("Copies on this computer are not named: " + vm.Estimate);
+            known[1].Selected = true; vm.RefreshPlanForSmoke(); await Idle(window);
+            if (vm.Estimate != vm.L.Format("EstimateReuse", 2, 0, FileRow.FormatBytes(known[1].Entry.Remote!.Size, vm.L.Culture), 1)) throw new InvalidOperationException("Download and copies are not told apart: " + vm.Estimate);
+            known[0].Entry.ReusePath = null; known[0].Selected = known[1].Selected = false; foreach (var row in chosen) row.Selected = true; vm.RefreshPlanForSmoke(); await Idle(window); checks["EstimateNamesLocalCopies"] = true;
             // Nothing selected: five equal tiles over the full-width list, and no details pane.
             CheckTiles(window, vm);
             if (vm.SelectedRow != null || window.DetailsPane.IsVisible) throw new InvalidOperationException("Details pane shown without a selection");

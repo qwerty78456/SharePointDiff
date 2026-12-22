@@ -203,7 +203,7 @@ Local-only files: untouched.</value>
     <value>The Microsoft request failed. Try again later.</value>
   </data>
   <data name="ErrorInvalidPath" xml:space="preserve">
-    <value>The name or path is invalid on Windows; the file is skipped.</value>
+    <value>The name or path is not valid. Rename it, then try again.</value>
   </data>
   <data name="ErrorOutsideRoot" xml:space="preserve">
     <value>The path is outside the selected folder; operation blocked.</value>
@@ -600,6 +600,8 @@ Basic sign-in scopes may accompany them: openid, profile, email, offline_access 
   <data name="LastChecked" xml:space="preserve"><value>Last checked: {0}</value></data>
   <data name="ProfileNeeded" xml:space="preserve"><value>No sign-in profile yet. Click “Set up sign-in” and enter the Tenant ID and Client ID from your IT team.</value></data>
   <data name="SetUpSignIn" xml:space="preserve"><value>Set up sign-in…</value></data>
+  <data name="EstimateReuse" xml:space="preserve"><value>Will add {0:N0} new file(s) and replace {1:N0} · download about {2}, {3:N0} already on this computer</value></data>
+  <data name="EstimateLocal" xml:space="preserve"><value>Will add {0:N0} new file(s) and replace {1:N0} · copied from this computer, no download needed</value></data>
   <data name="EstimateNothing" xml:space="preserve"><value>Nothing to download</value></data>
   <data name="EstimateDetail" xml:space="preserve"><value>{0:N0} reused from copies already on this computer (not downloaded again) · {1} backed up before replacing</value></data>
   <data name="ProfileMenu" xml:space="preserve"><value>Sign-in and profile…</value></data>

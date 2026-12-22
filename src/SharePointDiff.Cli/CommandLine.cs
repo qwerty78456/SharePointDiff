@@ -609,7 +609,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
         "CountChanged" => "The item count changed during the scan. Compare again before applying.",
         "UnsupportedItem" => "This SharePoint item type is not supported.",
         "NotEligible" => "This item is not eligible for updating.",
-        "InvalidPath" => "The name or path is invalid on Windows; the file is skipped.",
+        "InvalidPath" => "The name or path is not valid. Rename it, then try again.",
         "TransferFailed" => "The file could not be updated. Cached data is retained for retry.",
         _ => "The operation could not complete. Check the diagnostic log or report."
     };

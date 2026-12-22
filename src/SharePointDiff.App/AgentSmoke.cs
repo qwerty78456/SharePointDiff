@@ -59,6 +59,8 @@ internal static class AgentSmoke
             }
             agent.RenderForSmoke(new(AgentState.Failed, null, "LibraryFolderCollision", "Engineering (library-a, library-b)", TimeSpan.Zero, 1, TimeSpan.Zero));
             Require(agent.Pending == null && agent.ProblemText("LibraryFolderCollision").Contains("library-b"), "mapping conflict retained a stale plan or omitted its IDs");
+            agent.RenderForSmoke(new(AgentState.Incomplete, null, "InvalidPath", "Docs/bad[U+D800].txt", TimeSpan.Zero, 1, TimeSpan.Zero)); await IdleAsync(app);
+            Require(agent.ProblemText("InvalidPath").Contains("bad[U+D800].txt"), "the card does not name the file to rename");
             checks["MappingConflictClearsPendingAndNamesIds"] = true;
             checks["CardFitsWorkArea"] = true;
             checks["AllKeysResolved"] = MissingKeys().ToArray(); Require(MissingKeys().Count == 0, "unresolved resource keys");

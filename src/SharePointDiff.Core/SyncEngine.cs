@@ -18,6 +18,8 @@ public sealed class SyncEngine(IRemoteReader remote)
         using var schemaScope = SchemaStorage.Begin(workspace);
         string run = workspace.CreateRun();
         await JsonFiles.WriteAsync(Path.Combine(run, "plan.json"), plan, ct);
+        // Before the free-space check: the tray writes a scan report before each Sync, so retries on a full disk would only fill it further.
+        ScanReports.Prune(workspace, run);
         var results = new ConcurrentBag<TransferResult>();
         // Conservatively allow staging, new installation, and the immutable local backup.
         long cacheBytes = plan.Items.GroupBy(x => ContentGrouping.Key(x.Entry.Remote!)).Sum(g => g.First().Entry.Remote!.Size);

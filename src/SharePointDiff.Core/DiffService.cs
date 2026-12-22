@@ -110,12 +110,18 @@ public sealed partial class DiffService(IRemoteReader remote)
                 Issue = unscanned ? new("UnscannedLibrary", pair.Value.RelativePath) : null
             });
         }
-        foreach (var issue in issues.Where(i => i.Code is "LocalReadFailed" or "LinkBlocked" or "FileChanged" or "StaleInstallTemp"))
-            if (!entries.Any(e => SafePaths.Key(e.RelativePath) == SafePaths.Key(issue.Path)))
+        var listed = entries.Select(e => SafePaths.Key(e.RelativePath)).ToHashSet(StringComparer.Ordinal);
+        foreach (var issue in issues.Where(i => i.Code is "LocalReadFailed" or "LinkBlocked" or "FileChanged" or "StaleInstallTemp").Concat(tree.Issues.Where(i => i.Code == "InvalidPath")))
+            if (listed.Add(SafePaths.Key(issue.Path)))
                 entries.Add(new() { RelativePath = issue.Path, Status = DiffStatus.Error, Issue = issue });
         var result = new ScanResult(site, root, entries.OrderBy(e => e.RelativePath, StringComparer.OrdinalIgnoreCase).ToArray(), inventory.Folders, issues, DateTimeOffset.Now, libraries, RemoteReads: inventory.Reads);
         await RemoteSnapshot.PublishAsync(workspace, inventory, options.ReadAllRemote, ct);
-        if (report) result = result with { ReportDirectory = await ReportWriter.WriteScanAsync(workspace, result, ct) };
+        if (report)
+        {
+            ScanReports.Prune(workspace); // first, so a disk full of old reports has room for the new one
+            result = result with { ReportDirectory = await ReportWriter.WriteScanAsync(workspace, result, ct) };
+            ScanReports.Prune(workspace, result.ReportDirectory);
+        }
         await manifest.ObserveMatchesAsync(result.Entries.Where(e => e.Status == DiffStatus.Match), ct);
         await manifest.FlushAsync();
         // Classifying differences needs two hashes per record; hand them over now instead of loading the manifest again.

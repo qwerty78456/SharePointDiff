@@ -6,6 +6,7 @@ Each version has Vietnamese and English notes. Downloads and SHA-256 checksums a
 
 | Phiên bản / Version | Thay đổi chính / Highlights |
 |---|---|
+| [1.6.1](docs/releases/v1.6.1.md) | Tự xoá báo cáo So sánh cũ (giữ 3 báo cáo mới nhất), nói rõ khi tệp được chép từ bản có sẵn trên máy thay vì ghi “khoảng 0 B”, và không còn thoát khi tên tệp trên máy có ký tự hỏng. Old Compare reports are deleted automatically (the newest 3 stay), the estimate says when files are copied from this computer instead of “about 0 B”, and a local file name with a damaged character no longer closes the app. |
 | [1.6.0](docs/releases/v1.6.0.md) | Tên hiển thị mới, cửa sổ chính gọn hơn, bỏ qua thư mục (có sẵn quy tắc cho Recordings), tài liệu ngay trong ứng dụng và dùng ít bộ nhớ hơn. New display name, a simpler main window, folder skipping (with a built-in rule for Recordings), documentation inside the app and lower memory use. |
 | [1.5.0](docs/releases/v1.5.0.md) | Giảm mạnh RAM và ghi đĩa khi đồng bộ lớn, thêm cửa sổ Thông số kỹ thuật, sửa sắp xếp dung lượng, bộ lọc Đã sửa trên máy và cách báo dữ liệu đã lưu bị hỏng. Much lower memory use and disk writes on large syncs, a technical information window, and fixes to size sorting, the Locally changed filter and how damaged saved data is reported. |
 | [1.4.1](docs/releases/v1.4.1.md) | Giữ ánh xạ thư viện và tự phục hồi bản kiểm kê sau lỗi ghi. Preserve library mappings and repair stale inventory on the next compare. |

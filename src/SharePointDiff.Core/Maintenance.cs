@@ -85,6 +85,65 @@ public static class BackupSequence
     }
 }
 
+/// <summary>Bounded growth of the Compare reports (about 0.5 GB each for 30,000 files): the newest three full ones stay, older run folders that hold
+/// nothing but a scan report are deleted. Folders of an apply (plan, backups, journals) and folders with anything unexpected in them are never touched.</summary>
+public static class ScanReports
+{
+    public const int Keep = 3;
+    private static readonly EnumerationOptions Everything = new() { AttributesToSkip = 0, IgnoreInaccessible = false, RecurseSubdirectories = false };
+    private static readonly System.Text.RegularExpressions.Regex RunName = new(@"^[0-9]{8}_[0-9]{6}_[0-9a-f]{6}\z");
+    /// <summary>What <see cref="ReportWriter.WriteScanAsync"/> and the CLI write into the folder of a scan, and what a crash leaves of it.</summary>
+    private static readonly System.Text.RegularExpressions.Regex ReportFile = new(@"^(scan\.json|diff\.csv|metadata\.csv|cli-skipped\.json)(\.[0-9a-f]{32}\.tmp)?\z");
+    private static readonly System.Text.RegularExpressions.Regex PartialEnd = new("\"IsPartial\":\\s*true\\s*\\}\\s*\\z");
+    private static readonly string[] Parts = ["scan.json", "diff.csv", "metadata.csv"];
+
+    /// <summary>Call under the mirror lock. Never throws for a file in use or without access: that folder stays whole and is tried again next time.</summary>
+    /// <param name="currentRun">The run in progress, which always stays; null before it is created.</param>
+    public static void Prune(Workspace workspace, string? currentRun = null, int keep = Keep)
+    {
+        string runs = Path.Combine(workspace.DataRoot, "runs"); string? current = Path.GetFileName(currentRun);
+        if (!Directory.Exists(runs)) return;
+        string[] names;
+        try
+        {
+            if ((File.GetAttributes(runs) & FileAttributes.ReparsePoint) != 0) return;
+            // Folder names start with the local time, so the newest come first. The current one always stays, whatever the clock said.
+            names = new DirectoryInfo(runs).EnumerateDirectories("*", Everything).Where(d => (d.Attributes & FileAttributes.ReparsePoint) == 0 && RunName.IsMatch(d.Name))
+                .Select(d => d.Name).Where(n => n != current).OrderDescending(StringComparer.Ordinal).ToArray();
+            if (current != null) names = [current, .. names];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { IoMetrics.Add("Reports.PruneFailed"); return; }
+        int full = 0;
+        foreach (string name in names)
+        {
+            try
+            {
+                string run = Path.Combine(runs, name);
+                var files = new DirectoryInfo(run).EnumerateFileSystemInfos("*", Everything).ToArray();
+                if (files.Any(f => (f.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0 || !ReportFile.IsMatch(f.Name))) continue;
+                if (full < keep) { if (IsFull(run, files)) full++; continue; }
+                if (name == current) continue;
+                // All or nothing: a report that is open in another program, or read-only, keeps its other files too.
+                foreach (var file in files) using (new FileStream(file.FullName, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                foreach (var file in files.Cast<FileInfo>()) { long size = file.Length; file.Delete(); IoMetrics.Add("Reports.DeletedBytes", size); }
+                Directory.Delete(run, recursive: false); // fails if anything was added meanwhile
+                IoMetrics.Add("Reports.Deleted");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { IoMetrics.Add("Reports.PruneFailed"); }
+        }
+    }
+    /// <summary>False for "Compare this file again" and for a report that was not finished: neither may push out a full one.</summary>
+    private static bool IsFull(string run, FileSystemInfo[] files)
+    {
+        if (Parts.Any(p => !files.Any(f => f.Name == p))) return false;
+        // IsPartial is the last property of ScanResult; the file can have hundreds of MB, so only its end is read. Reports of old versions do not have it.
+        using var stream = new FileStream(Path.Combine(run, "scan.json"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var tail = new byte[Math.Min(256, stream.Length)];
+        stream.Seek(-tail.Length, SeekOrigin.End); stream.ReadExactly(tail);
+        return !PartialEnd.IsMatch(System.Text.Encoding.UTF8.GetString(tail));
+    }
+}
+
 /// <summary>Bounded growth: per file, the newest three distinct SharePoint versions among backups are kept and older ones deleted;
 /// cache entries of superseded versions are deleted. Anything that might be the only copy of user content is kept.</summary>
 public static class Retention

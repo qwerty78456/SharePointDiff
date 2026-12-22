@@ -203,7 +203,7 @@ Tệp chỉ có trên máy: giữ nguyên.</value>
     <value>Yêu cầu Microsoft không thành công. Thử lại sau.</value>
   </data>
   <data name="ErrorInvalidPath" xml:space="preserve">
-    <value>Tên hoặc đường dẫn không hợp lệ trên Windows; tệp được bỏ qua.</value>
+    <value>Tên hoặc đường dẫn không hợp lệ. Hãy đổi tên rồi thử lại.</value>
   </data>
   <data name="ErrorOutsideRoot" xml:space="preserve">
     <value>Đường dẫn nằm ngoài thư mục được chọn; đã chặn thao tác.</value>
@@ -600,6 +600,8 @@ Các quyền đăng nhập cơ bản được phép đi kèm: openid, profile, e
   <data name="LastChecked" xml:space="preserve"><value>Kiểm tra gần nhất: {0}</value></data>
   <data name="ProfileNeeded" xml:space="preserve"><value>Chưa có hồ sơ đăng nhập. Bấm “Thiết lập đăng nhập” và nhập Tenant ID, Client ID do bộ phận IT cấp.</value></data>
   <data name="SetUpSignIn" xml:space="preserve"><value>Thiết lập đăng nhập…</value></data>
+  <data name="EstimateReuse" xml:space="preserve"><value>Sẽ thêm {0:N0} tệp mới, thay {1:N0} tệp · tải khoảng {2}, {3:N0} tệp có sẵn trên máy</value></data>
+  <data name="EstimateLocal" xml:space="preserve"><value>Sẽ thêm {0:N0} tệp mới, thay {1:N0} tệp · chép từ bản có sẵn trên máy, không cần tải</value></data>
   <data name="EstimateNothing" xml:space="preserve"><value>Không có gì cần tải</value></data>
   <data name="EstimateDetail" xml:space="preserve"><value>Dùng lại {0:N0} bản đã có trên máy (không tải lại) · Sao lưu {1} trước khi thay</value></data>
   <data name="ProfileMenu" xml:space="preserve"><value>Đăng nhập và hồ sơ…</value></data>

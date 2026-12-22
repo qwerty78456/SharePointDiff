@@ -140,7 +140,7 @@ internal sealed class TrayAgent : IDisposable
     public LocalizationService L { get; } = new();
     internal AgentCard? Card { get; private set; }
     internal CheckOutcome? Pending { get; private set; }
-    private string? mappingProblemPath;
+    private string? problemPath;
     internal AgentState State { get; private set; } = AgentState.UpToDate;
     internal Forms.NotifyIcon Icon => icon;
     internal bool Attention => attention;
@@ -290,7 +290,7 @@ internal sealed class TrayAgent : IDisposable
     {
         if (disposed) return;
         bool mappingProblem = result.Code is "LibraryFolderCollision" or "LibraryMappingsInvalid";
-        mappingProblemPath = mappingProblem ? result.Path : null;
+        problemPath = mappingProblem || result.Code == "InvalidPath" ? result.Path : null;
         if (mappingProblem) Pending = null;
         State = result.State;
         switch (result.State)
@@ -398,8 +398,8 @@ internal sealed class TrayAgent : IDisposable
     internal string ProblemText(string code) => code switch
     {
         "WriteScopedApp" => PermissionMessages.Format(L, demo ? demoPermissions ?? [] : session?.PermissionReports ?? []),
-        "LibraryFolderCollision" or "LibraryMappingsInvalid" when mappingProblemPath != null =>
-            L["Error" + code] + Environment.NewLine + mappingProblemPath,
+        "LibraryFolderCollision" or "LibraryMappingsInvalid" or "InvalidPath" when problemPath != null =>
+            L["Error" + code] + Environment.NewLine + problemPath,
         _ => L["Error" + code]
     };
     private void ShowProblem(string code)
