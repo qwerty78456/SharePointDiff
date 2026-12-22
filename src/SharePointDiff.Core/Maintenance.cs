@@ -18,7 +18,7 @@ public sealed class WorkspaceLock : IDisposable
         catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33) { throw new OperationException("WorkspaceBusy", workspace.LockPath, ex); }
     }
     /// <summary>Waits for another operation to finish, but no longer than <paramref name="limit"/>; then WorkspaceBusy as usual.
-    /// For the command line: nobody is there to try again. The window and the tray use <see cref="Acquire"/> and say at once that the mirror is busy.</summary>
+    /// For the command line: nobody is there to try again. The window and the tray's own actions use <see cref="Acquire"/> and say at once that the mirror is busy; the check at Windows sign-in tries again later.</summary>
     /// <param name="waiting">Called once, when the mirror turns out to be in use.</param>
     public static async Task<WorkspaceLock> AcquireAsync(Workspace workspace, TimeSpan limit, Action? waiting, CancellationToken ct)
     {

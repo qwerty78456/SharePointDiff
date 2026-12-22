@@ -203,6 +203,7 @@ public sealed class CommandLine(TextReader input, TextWriter output, TextWriter 
                 try { historyEntry = CatalogStore.History().Entries.Find(e => e.Matches(site, root, profile.Id)); }
                 catch (OperationException read) when (IsHistoryProblem(read)) { unknownScope = read; }
                 WarnHistory(ex, "This connection was not recorded." + (unknownScope == null || args.Has("--library") || args.Command == "libraries" ? "" :
+                    requestedFiles == null && (args.Command == "apply" || savePath != null) ? " The library selection saved with it is unknown." :
                     " The library selection saved with it is unknown: without --library, every library is in scope."));
             }
         }

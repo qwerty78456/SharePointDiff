@@ -139,6 +139,7 @@ public sealed class UnattendedCliTests : IDisposable
             var refused = await Run(remote, [.. command, .. Saved(mirror)]);
             Assert.Equal((2, "SettingsRead"), (refused.Code, refused.Error));
             Assert.Contains("--library", refused.Json.GetProperty("error").GetProperty("reason").GetString());
+            Assert.DoesNotContain("every library is in scope", Assert.Single(refused.Json.GetProperty("warnings").EnumerateArray()).GetProperty("message").GetString());
         }
         Assert.False(File.Exists(plan)); Assert.Equal(0, remote.InventoryCalls);
         Assert.Equal(0, (await Run(remote, ["apply", "--file", "Docs/a.txt", .. Saved(mirror)])).Code);
