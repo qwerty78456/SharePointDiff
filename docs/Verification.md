@@ -6,7 +6,7 @@
 |---|---|
 | Build Release | 0 lỗi, 0 cảnh báo / 0 errors, 0 warnings |
 | Kiểm thử tự động / Automated tests | 808 đạt, 0 lỗi, 0 bỏ qua / 808 passed, 0 failed, 0 skipped |
-| `Smoke.ps1` trên bản publish một tệp / on the single-file publish | PENDING: cần chạy lại sau các sửa đổi dòng lệnh / to be run again after the command-line fixes |
+| `Smoke.ps1` trên bản publish một tệp / on the single-file publish | 6/6 mục đạt / 6 of 6 checks passed |
 | `CliSmoke.ps1` trên bản publish một tệp / on the single-file publish | 17/17 mục đạt / 17 of 17 checks passed |
 | `HistorySmoke.ps1` trên bản publish một tệp / on the single-file publish | 9/9 mục đạt / 9 of 9 checks passed |
 

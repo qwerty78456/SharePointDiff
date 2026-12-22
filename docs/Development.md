@@ -48,7 +48,7 @@ Các cờ khác:
 - `--demo --agent --ui-smoke <thư-mục>` kiểm tra agent và thẻ thông báo.
 - Hai lệnh smoke thoát `0` khi đạt, `3` khi không đạt.
 - `--demo --agent --fatal-smoke tray` kiểm tra lỗi phát sinh từ menu khay.
-- `scripts\Smoke.ps1 -Exe <đường-dẫn-exe>` chạy cả bốn lượt với cấu hình cách ly, xác nhận thư mục cấu hình cách ly chỉ có nhật ký lỗi của hai lượt lỗi có chủ đích, rồi xác nhận thư mục `%LOCALAPPDATA%\SharePointDiff`, các thư mục `*_SPDiff` được theo dõi, thư mục demo và mục Run không đổi. Chỉ chạy khi ứng dụng thật và biểu tượng khay đã đóng.
+- `scripts\Smoke.ps1 -Exe <đường-dẫn-exe>` chạy cả bốn lượt với cấu hình cách ly, xác nhận thư mục cấu hình cách ly chỉ có nhật ký lỗi của hai lượt lỗi có chủ đích, rồi xác nhận thư mục `%LOCALAPPDATA%\SharePointDiff`, các thư mục `*_SPDiff` được theo dõi, thư mục demo và mục Run không đổi. Chỉ chạy khi ứng dụng thật và biểu tượng khay đã đóng. Để con trỏ chuột ở góc màn hình trong lúc chạy: nếu con trỏ nằm trên một nút chính của cửa sổ thử, nút đổi sang màu khi rê chuột và lượt "main window" báo `Primary button label is not white`.
 - `scripts\CliSmoke.ps1 -Exe <đường-dẫn-exe>` kiểm tra dòng lệnh: trợ giúp, hồ sơ Unicode, JSON, mã thoát, lỗi cần đăng nhập và phiên bản nhúng trong manifest của EXE.
 - `scripts\HistorySmoke.ps1 -Exe <đường-dẫn-exe>` mở cửa sổ thật (kèm các cửa sổ Thông số kỹ thuật, Bỏ qua thư mục và tài liệu) với danh mục cấu hình có, thiếu hoặc hỏng, xác nhận không tệp cấu hình nào bị tạo hay ghi lại, và thử WPF cùng CLI lưu hồ sơ đồng thời. Script chạy `--gui --ui-smoke` không kèm `--demo` và tự đặt `SPDIFF_SETTINGS_PATH`; nếu thiếu biến này, chế độ đó thoát với mã `3`.
 - Cả ba script cần PowerShell 7.4 trở lên và ghi kết quả vào `tmp\`.
